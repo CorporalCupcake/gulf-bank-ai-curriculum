@@ -119,6 +119,37 @@ Open `index.html` in a browser to see the full topic map. Topics marked **Lesson
 - **C3.3 · C3.4**: From Idea to Production: Scoping, Running and Landing an AI Project in a Gulf Bank (`lessons/c3-scoping-and-running-an-ai.html`)
 - **C3.5 · C3.6**: Managing Risk and Expectations, and Leading People (`lessons/c3-managing-risk-and-expectations-in.html`)
 
+### Project management
+
+- **PM1.1**: What a Project Is and What a Project Manager Does (`lessons/pm1-what-a-project-manager-does.html`)
+- **PM1.2**: The Project Life Cycle: From Idea to Close (`lessons/pm1-project-life-cycle.html`)
+- **PM1.3**: Predictive, Agile or Hybrid: Choosing How to Run the Work (`lessons/pm1-predictive-agile-hybrid.html`)
+- **PM1.4**: PMBOK, PRINCE2, Scrum and the PMP: The Standards and Certificates (`lessons/pm1-standards-and-certifications.html`)
+- **PM2.1**: The Business Case: Is This Project Worth Doing? (`lessons/pm2-business-case.html`)
+- **PM2.2**: The Project Charter and the Kickoff Meeting (`lessons/pm2-charter-and-kickoff.html`)
+- **PM2.3**: Stakeholders: Who Cares, How Much, and What to Do About It (`lessons/pm2-stakeholders.html`)
+- **PM2.4**: Requirements and Scope: Saying Exactly What You Will Deliver (`lessons/pm2-requirements-and-scope.html`)
+- **PM3.1**: Work Breakdown Structure: Cutting the Project into Pieces (`lessons/pm3-work-breakdown-structure.html`)
+- **PM3.2**: Estimating Time and Cost Without Guessing (`lessons/pm3-estimating.html`)
+- **PM3.3**: Scheduling: Dependencies, the Critical Path and Gantt Charts (`lessons/pm3-scheduling-critical-path.html`)
+- **PM3.4**: Budgets, Contingency and Cost Control (`lessons/pm3-budgets-and-cost-control.html`)
+- **PM3.5**: People and Roles: RACI, Resourcing and the Project Team (`lessons/pm3-raci-and-resourcing.html`)
+- **PM4.1**: Risk Management: Spot It, Size It, Respond to It (`lessons/pm4-risk-management.html`)
+- **PM4.2**: RAID Logs, Issues and When to Escalate (`lessons/pm4-raid-and-escalation.html`)
+- **PM4.3**: Change Control: Handling Scope Creep (`lessons/pm4-change-control.html`)
+- **PM4.4**: Quality, Testing and Acceptance (`lessons/pm4-quality-and-acceptance.html`)
+- **PM5.1**: Tracking Progress: Status Reports, RAG and Milestones (`lessons/pm5-status-reporting.html`)
+- **PM5.2**: Earned Value: Are We Behind, and Are We Over Budget? (`lessons/pm5-earned-value.html`)
+- **PM5.3**: Communication Plans, Meetings and Steering Committees (`lessons/pm5-communication-and-meetings.html`)
+- **PM5.4**: Scrum and Kanban in Practice: Sprints, Backlogs and Burndown (`lessons/pm5-scrum-and-kanban.html`)
+- **PM5.5**: Leading Without Authority: Motivation, Conflict and Negotiation (`lessons/pm5-leading-without-authority.html`)
+- **PM5.6**: Vendors and Contracts: SOWs, Pricing Models and SLAs (`lessons/pm5-vendors-and-contracts.html`)
+- **PM6.1**: Closing a Project: Handover, Benefits and Lessons Learned (`lessons/pm6-closing-a-project.html`)
+- **PM6.2**: Change Management: Getting People to Actually Use It (`lessons/pm6-change-management-adoption.html`)
+- **PM6.3**: Project Governance in a Bank: PMO, Portfolios, Audit and Regulators (`lessons/pm6-governance-in-a-bank.html`)
+- **PM6.4**: Managing AI and Data Projects: What Is Different (`lessons/pm6-managing-ai-projects.html`)
+- **PM6.5**: Your First 90 Days as a Project Manager (`lessons/pm6-first-90-days-as-pm.html`)
+
 ### Research frontier
 
 - **R1.1 · R1.2**: Mixture-of-Experts at Scale, and the Recurrent Challengers (`lessons/r1-mixture-of-experts-at-scale.html`)
