@@ -24,6 +24,9 @@
   .figure .pic text { fill: var(--ink); font-family: var(--font-body); font-size: 13px; }
   .figure .pic text.big { font-size: 15px; font-weight: 600; }
   .figure .pic text.mid { text-anchor: middle; }
+  .chain { counter-reset: c; list-style: none; padding: 0; max-width: var(--measure); display: grid; gap: 8px; }
+  .chain li { counter-increment: c; padding: 10px 14px 10px 44px; position: relative; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 10px 10px 0; }
+  .chain li::before { content: counter(c); position: absolute; left: 14px; top: 10px; font-weight: 700; color: var(--accent); }
 </style>
 </head>
 <body>
@@ -44,17 +47,23 @@
       <div class="meta">
         <span>B1.2</span>
         <span class="pill d">Day one</span>
-        <span>About 10 minutes</span>
+        <span>About 7 minutes</span>
       </div>
       <h1>Fraud Models in Production: Late Labels and Feedback Loops</h1>
     </header>
 
-    <section class="part" id="what">
-      <div class="part-head"><span class="num">Part 1</span><h2>What the problem is</h2></div>
+    <section class="part" id="idea">
+      <div class="part-head"><span class="num">The idea</span><h2>A model that learns from outcomes it shaped</h2></div>
       <div class="prose">
         <div class="callout key"><span class="k">In one sentence</span>A fraud model learns from past outcomes, but those outcomes arrive <b>weeks late</b> and are <b>shaped by the model's own decisions</b>, so the training data is both incomplete and biased.</div>
-        <p>Think of a goalkeeper who is graded only on goals, with the results logged weeks late, and where every shot they save vanishes from the record. A coach training from that record is training against a fiction.</p>
-        <p><strong>Running example:</strong> a bank's model scores a card payment and acts. If it blocks the payment, nobody learns whether it was fraud. If it approves a stolen card, the cardholder notices days later and the <b>chargeback</b> (the formal dispute that returns the money) lands weeks after that. A <b>label</b> is the answer "fraud" or "genuine" attached to a past payment.</p>
+        <p>We follow one week of 10,000 card payments. It holds 100 real frauds, and the model catches 80 (a true <b>recall</b> of 80%). A <b>label</b> is the answer "fraud" or "genuine" attached to a past payment.</p>
+      </div>
+    </section>
+
+    <section class="part" id="step1">
+      <div class="part-head"><span class="num">Step 1</span><h2>Labels arrive on four different clocks</h2></div>
+      <div class="prose">
+        <p>The answer reaches the training table by one of four routes, and each sees different frauds.</p>
       </div>
       <figure class="figure">
         <div class="fig-head"><span class="fig-title">One payment, four different clocks for its label</span></div>
@@ -72,41 +81,48 @@
           <rect class="box0" x="420" y="140" width="160" height="46" rx="6"/><text class="big" x="430" y="161">Never reported</text><text x="430" y="178">looks genuine for ever</text>
         </svg>
       </figure>
+      <div class="prose">
+        <ul>
+          <li><b>Analyst confirms,</b> within days, but only payments the model already flagged. So these labels cover the model's successes.</li>
+          <li><b>Customer reports,</b> within days, and so catches frauds the model missed.</li>
+          <li><b>Chargeback</b> (the formal dispute that returns the money) takes weeks to months, because the customer must first notice, then dispute.</li>
+          <li><b>Never reported:</b> small frauds nobody noticed stay "genuine" for ever.</li>
+        </ul>
+        <p>In our week, the 80 caught frauds are labelled within days. The 20 missed ones wait for the slow routes. That gap causes the next problem.</p>
+      </div>
     </section>
 
-    <section class="part" id="late">
-      <div class="part-head"><span class="num">Part 2</span><h2>Problem 1: late labels</h2></div>
+    <section class="part" id="step2">
+      <div class="part-head"><span class="num">Step 2</span><h2>The problem: young data flatters the model</h2></div>
       <div class="prose">
-        <p>The four routes in the picture reach your training table at different speeds, and they label different frauds.</p>
+        <p>The <b>maturity curve</b> is the share of eventual fraud that already has a label at a given age. Say missed frauds take 40 days on average to be labelled. Here is the week as it ages.</p>
+      </div>
+      <div class="table-wrap"><table class="data">
+        <tr><th>Age</th><th>Missed frauds labelled (of 20)</th><th>Recall you would report</th></tr>
+        <tr><td>7 days</td><td>3</td><td>80 ÷ 83 = 96%</td></tr>
+        <tr><td>14 days</td><td>6</td><td>80 ÷ 86 = 93%</td></tr>
+        <tr><td>30 days</td><td>11</td><td>80 ÷ 91 = 88%</td></tr>
+        <tr><td>90 days</td><td>18</td><td>80 ÷ 98 = 82%</td></tr>
+      </table></div>
+      <div class="prose" style="margin-top:16px">
+        <p>The model never changed: its true recall is 80%. The reported number falls from 96% only because missed frauds are not on paper yet. That slide is maturity, not decay.</p>
+        <details class="reveal"><summary>Show where the labelled shares come from</summary><div class="ans">
+          <p>With an average delay of 40 days, the share labelled by age t is 1 − e<sup>−t/40</sup>. At 14 days that is 1 − e<sup>−0.35</sup> = 30%, so 6 of the 20 missed frauds are labelled.</p>
+        </div></details>
+        <p><b>The fix is to compare at equal label age.</b></p>
         <ul>
-          <li><strong>Analyst confirms:</strong> fast, but only for frauds the model already flagged. It is biased towards the model's successes.</li>
-          <li><strong>Customer reports:</strong> catches frauds the model missed and the customer noticed.</li>
-          <li><strong>Chargeback:</strong> the formal label, but late and incomplete.</li>
-          <li><strong>Never reported:</strong> small frauds nobody noticed. They stay labelled "genuine".</li>
-        </ul>
-        <h3 class="sub" id="maturity">The maturity curve</h3>
-        <p>The <b>maturity curve</b> is the share of all eventual fraud that already has a label at a given age. With a 40-day average chargeback delay, a one-week-old group of payments has few labels and a two-month-old group has about three quarters.</p>
-        <p>This creates a trap. Caught fraud is confirmed within a day, but missed fraud waits for the chargeback. So a young group of payments over-represents the model's wins, and <strong>measured recall looks too high</strong>. Recall is the share of real fraud the model catches.</p>
-        <h3 class="sub" id="readit">How to read it</h3>
-        <ul>
-          <li><strong>A worked reading:</strong> a model with a true recall of 80% can report about 93% on a two-week-old group. It has not improved. The missed fraud just is not on paper yet.</li>
-          <li><strong>A slide from 93% towards 80%</strong> as the group ages is maturity, not decay.</li>
-          <li><strong>"No label yet" is not "genuine".</strong> It means "not yet known", which statisticians call censoring. Counting it as genuine makes young-group precision look worse than it is.</li>
-        </ul>
-        <p>Before trusting any recent number, ask: <strong>how mature are these labels, and which frauds are still missing?</strong></p>
-        <h3 class="sub" id="fixes1">What teams do about it</h3>
-        <ul>
-          <li><strong>Embargo:</strong> train and evaluate only on payments older than a maturity point, such as when 90% of eventual fraud is labelled. The labels are cleaner, but new attacks are learned late.</li>
-          <li><strong>Evaluate by label age:</strong> report recall "as of 30 days" and "as of 90 days" side by side. A drop at 30 days that is absent at 90 is maturity.</li>
-          <li><strong>Use fast proxy signals:</strong> analyst decisions, failed one-time passcodes and card blocks are noisy but young. Blend a model trained on these with one trained on mature chargebacks.</li>
+          <li><b>Report recall "as of 30 days" and "as of 90 days"</b> side by side. A drop at 30 days that is absent at 90 is maturity.</li>
+          <li><b>"No label yet" means "not yet known",</b> never "genuine". Counting it as genuine hides the fraud still on its way.</li>
+          <li><b>Embargo:</b> train only on payments old enough that, say, 90% of eventual fraud is labelled. The labels are cleaner, but new attacks are learned late.</li>
         </ul>
       </div>
     </section>
 
-    <section class="part" id="loops">
-      <div class="part-head"><span class="num">Part 3</span><h2>Problem 2: feedback loops</h2></div>
+    <section class="part" id="step3">
+      <div class="part-head"><span class="num">Step 3</span><h2>The second problem: blocked payments have no outcome</h2></div>
       <div class="prose">
-        <p>A <b>feedback loop</b> means the model's decisions decide which outcomes you ever see. Picture a smoke alarm that gets the house evacuated every time: you never learn whether there was a fire.</p>
+        <p>A <b>feedback loop</b> means the model's decisions decide which outcomes you ever see. Take one pattern, say new devices paying a gift-card merchant. The model blocks all 200 such payments this week. In truth 150 are fraud and 50 are genuine customers.</p>
+        <p>A blocked payment moves no money, so it never produces a chargeback. What should the team do with those 200 rows?</p>
       </div>
       <figure class="figure">
         <div class="fig-head"><span class="fig-title">Block, forget, relax, repeat</span></div>
@@ -123,64 +139,64 @@
         </svg>
       </figure>
       <div class="prose">
-        <h3 class="sub" id="versions">Three versions of the loop</h3>
         <ul>
-          <li><strong>Blocked means unobserved:</strong> drop the blocked rows and the pattern looks rare and safe. The retrained model relaxes, fraud returns, and it tightens again.</li>
-          <li><strong>Blocked means fraud:</strong> stamp every block as "fraud" and the model copies its own mistakes with 100% apparent precision. It can never learn that it wrongly blocks a group of honest customers.</li>
-          <li><strong>Models feeding each other:</strong> a model trained on labels from analysts who only saw rule alerts becomes a mirror of those rules.</li>
+          <li><b>Drop them.</b> The pattern now looks rare and safe, so the retrained model relaxes and fraud returns.</li>
+          <li><b>Stamp them "fraud".</b> The model shows 200 ÷ 200 = 100% precision, but the truth is 150 ÷ 200 = 75%. The label is copied from the model's own decision, so it can never reveal the 50 honest customers blocked every week.</li>
+          <li><b>Models feeding each other.</b> Analysts who only see rule alerts label only what the rules caught, so a model trained on them becomes a mirror of those rules.</li>
         </ul>
-        <h3 class="sub" id="fixes2">The ways out</h3>
-        <p>Every fix buys information you would not otherwise have.</p>
+              </div>
+    </section>
+
+    <section class="part" id="step4">
+      <div class="part-head"><span class="num">Step 4</span><h2>The fix: buy some outcomes on purpose</h2></div>
+      <div class="prose">
+        <p>The only way to learn what blocked traffic does is to let a little of it through. Each fix pays something for information.</p>
         <ul>
-          <li><strong>Random holdout:</strong> approve, or step up, a small capped random share of traffic that would have been blocked. It costs some fraud, but it is the only unbiased view of what blocked traffic would do.</li>
-          <li><strong>Step-up as a probe:</strong> asking for proof gives a pass or fail outcome without a loss, so it also collects data.</li>
-          <li><strong>Log every decision:</strong> the score, the policy version and the chance of each action, so you can correct for the bias later.</li>
+          <li><b>Random holdout.</b> Approve a small, capped random 10% of would-be blocks: 20 of the 200. If 15 prove to be fraud, precision is 15 ÷ 20 = 75%, the truth that dropping or stamping hid. The cost is those 15 frauds getting through.</li>
+          <li><b>Step-up probe.</b> Asking for proof, such as a passcode, gives a pass or fail without a loss. The cost is a tap for honest customers.</li>
+          <li><b>Log every decision:</b> score, policy version and the chance of each action. A holdout row was picked with chance 10%, so in training it counts for 10 rows (1 ÷ 0.1). Without the logged chance, that correction is impossible.</li>
         </ul>
       </div>
     </section>
 
-    <section class="part" id="people">
-      <div class="part-head"><span class="num">Part 4</span><h2>Problem 3: people have a ceiling</h2></div>
+    <section class="part" id="step5">
+      <div class="part-head"><span class="num">Step 5</span><h2>The third limit: analysts can only open so many alerts</h2></div>
       <div class="prose">
-        <p>Analysts can open only so many alerts a day, and attention falls when most alerts are false. Past that capacity, catchable fraud sits behind noise, like a car alarm that sounds every night until nobody looks.</p>
+        <p>Analysts can review 300 alerts a day, and attention falls when most alerts are false. Say a cautious threshold gives 600 alerts holding 60 real frauds.</p>
         <ul>
-          <li><strong>Rank the queue</strong> by expected loss (fraud probability times amount), as a hospital triages by severity rather than arrival time.</li>
-          <li><strong>Measure precision at k:</strong> of the top <i>k</i> alerts, how many are real? It tells you how the queue will feel.</li>
-          <li><strong>Group cases:</strong> ten alerts on one compromised card are one job.</li>
+          <li><b>Unranked:</b> they open a random half and see about 30 of the 60 frauds. The rest sit behind noise.</li>
+          <li><b>Ranked by expected loss</b> (fraud probability times amount): if the score is good and the top 300 hold 50 frauds, <b>precision at 300</b> is 50 ÷ 300 = 17%, against 10% unranked. Ranking needs a trustworthy score, or it sends analysts to the wrong cases.</li>
         </ul>
-        <p>So do not ask "did AUC go up?". Ask <strong>"what does the new model do to precision at the volume we can actually handle?"</strong> The cut-off should sit where people can still work well.</p>
+        <p>So do not ask "did AUC go up?". Ask <b>"what does the new model do to precision at the volume we can handle?"</b></p>
       </div>
     </section>
 
-    <section class="part" id="choose">
-      <div class="part-head"><span class="num">Part 5</span><h2>Which fix to use</h2></div>
-      <div class="table-wrap"><table class="data">
-        <tr><th>Fix</th><th>Solves</th><th>Cost</th></tr>
-        <tr><td><b>Embargo (wait for labels)</b></td><td>Late labels</td><td>New attacks learned late</td></tr>
-        <tr><td><b>Evaluate by label age</b></td><td>Misreading young groups</td><td>Almost free</td></tr>
-        <tr><td><b>Random holdout</b></td><td>Feedback loops</td><td>Some fraud knowingly let through</td></tr>
-        <tr><td><b>Step-up probe</b></td><td>Feedback loops</td><td>A tap for some honest customers</td></tr>
-        <tr><td><b>Ranked queue</b></td><td>Alert overload</td><td>Needs a trustworthy score</td></tr>
-      </table></div>
-      <div class="prose">
-        <p><strong>In banking,</strong> a fraud model that looks fine on this month's numbers can be quietly decaying, and only labels compared at equal age, plus a small random sample of unblocked traffic, will tell you.</p>
+    <section class="part" id="read">
+      <div class="part-head"><span class="num">Recap</span><h2>The whole build in five lines</h2></div>
+      <ol class="chain">
+        <li>A label reaches the training table by one of four routes, each seeing different frauds.</li>
+        <li>Missed fraud is labelled last, so young data over-reports recall. Compare at equal label age.</li>
+        <li>Blocked payments have no outcome, so dropping or stamping them teaches the model its own policy.</li>
+        <li>Buy outcomes on purpose: random holdout, step-up probes, logged action chances.</li>
+        <li>Rank the queue so scarce analyst time goes to the largest expected losses.</li>
+      </ol>
+      <div class="prose" style="margin-top:20px">
+        <p><b>In banking,</b> a fraud model that looks fine on this month's numbers can be quietly decaying. Only labels compared at equal age, plus a small random sample of unblocked traffic, will tell you.</p>
       </div>
     </section>
 
     <section class="part" id="check">
-      <div class="part-head"><span class="num">Part 6</span><h2>Common mistakes and quick check</h2></div>
+      <div class="part-head"><span class="num">Check</span><h2>Common mistakes and quick check</h2></div>
       <ul class="fails">
-        <li><div class="t">Judging a young group as if mature</div><p>"Recall this month is 94%, up from 80%." Or "recall collapsed". Compare metrics at equal label age.</p></li>
-        <li><div class="t">Leaving the feedback loop unchecked</div><p>Blocked rows are dropped or stamped fraud, and performance swings after each retrain. Ask how blocked rows are labelled and whether any were let through at random.</p></li>
-        <li><div class="t">Setting alert volume to look busy</div><p>A cautious threshold yields thousands of alerts and the catch rate falls. Plot fraud stopped per analyst-hour against daily volume.</p></li>
+        <li><div class="t">Judging a young group as if mature</div><p>"Recall is 96%, up from 82%." The new week is 7 days old, so its missed frauds are not labelled yet (Step 2).</p></li>
+        <li><div class="t">Leaving the feedback loop unchecked</div><p>Dropped or stamped blocked rows make performance swing after each retrain (Step 3).</p></li>
         <li><div class="t">Trusting the fallback</div><p>If the model service is slow and the default is "approve", attackers can exploit it. Decide the fallback deliberately and log every timeout.</p></li>
       </ul>
       <div class="qa">
-        <details class="reveal"><summary>1. A model's true recall is 70%, yet a 10-day-old group shows about 89%. Why?</summary><div class="ans"><p>Caught fraud is confirmed within days, while missed fraud waits weeks for chargebacks. The young group is missing exactly the frauds the model failed to catch.</p></div></details>
-        <details class="reveal"><summary>2. A team stamps every blocked payment "fraud" and retrains. What goes wrong?</summary><div class="ans"><p>The model repeats its own blocks with perfect apparent precision and never discovers its false positives. Dropping the rows does the reverse: the pattern looks safe and the model relaxes.</p></div></details>
-        <details class="reveal"><summary>3. Why is "no label yet" not the same as "genuine"?</summary><div class="ans"><p>In a young group it only means the outcome is not known yet. Treating it as genuine hides the fraud that is still on its way.</p></div></details>
-        <details class="reveal"><summary>4. Alert volume doubles from 300 to 600 with capacity 300 and an unranked queue. Why might fraud stopped fall?</summary><div class="ans"><p>Analysts review only a random half, so about half the real fraud goes unseen, and the extra false alerts dull attention. Ranking by score or raising the threshold repairs it.</p></div></details>
-        <details class="reveal"><summary>5. Why does a small random holdout help, given that it lets some fraud through?</summary><div class="ans"><p>It is the only unbiased evidence of what blocked traffic would have done, which stops the model forgetting why it blocks.</p></div></details>
+        <details class="reveal"><summary>1. A new week shows 96% recall at 7 days; last quarter showed 82% at 90 days. Has the model improved?</summary><div class="ans"><p>Not necessarily. In Step 2 the same 80% model reads 96% at 7 days and 82% at 90 days. Compare at the same label age.</p></div></details>
+        <details class="reveal"><summary>2. A team stamps all 200 blocked payments "fraud". What precision does it see, and what is the truth?</summary><div class="ans"><p>It sees 100%; the truth is 150 ÷ 200 = 75%. The 50 honest customers are never discovered.</p></div></details>
+        <details class="reveal"><summary>3. A 10% holdout of 200 blocked payments (20 rows) shows 12 frauds. What is the precision, and about how many of the 200 are fraud?</summary><div class="ans"><p>12 ÷ 20 = 60%. Each holdout row stands for 10 blocked rows, so about 120 of the 200.</p></div></details>
+        <details class="reveal"><summary>4. Alerts double from 300 to 600 with capacity 300 and no ranking. Why might fraud stopped fall?</summary><div class="ans"><p>Analysts open a random half, so about half the real fraud goes unseen. Ranking repairs it.</p></div></details>
       </div>
     </section>
 

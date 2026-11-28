@@ -15,15 +15,12 @@
   .pic .acc { stroke: var(--accent); stroke-width: 2.4; fill: none; }
   .pic .thin { stroke: var(--muted); stroke-width: 1.2; fill: none; stroke-dasharray: 3 4; }
   .pic .card { fill: var(--sunk); stroke: var(--line); }
-  .pic .d-ink { fill: var(--ink); } .pic .d-acc { fill: var(--accent); } .pic .d-mut { fill: var(--neutral); }
-  .pic .band { fill: var(--accent); fill-opacity: .14; }
-  .pic .bar { fill: var(--accent); fill-opacity: .75; }
   .figure .pic text.lab { fill: var(--ink); font-family: var(--font-body); font-size: 13px; }
   .figure .pic text.big { fill: var(--ink); font-family: var(--font-body); font-size: 15px; font-weight: 600; }
   .figure .pic text.acc-t { fill: var(--accent); font-family: var(--font-body); font-size: 13px; font-weight: 600; }
-  .read-ex { display: grid; gap: 10px; max-width: var(--measure); }
-  .read-ex div { padding: 12px 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); font-size: 15px; }
-  .read-ex b { font-family: var(--font-mono); font-size: 14px; }
+  .chain { counter-reset: c; list-style: none; padding: 0; max-width: var(--measure); display: grid; gap: 8px; }
+  .chain li { counter-increment: c; padding: 10px 14px 10px 44px; position: relative; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 10px 10px 0; }
+  .chain li::before { content: counter(c); position: absolute; left: 14px; top: 10px; font-weight: 700; color: var(--accent); }
 </style>
 </head>
 <body>
@@ -44,52 +41,31 @@
       <div class="meta">
         <span>P3.2</span>
         <span class="pill n">90 days</span>
-        <span>About 10 minutes</span>
+        <span>About 7 minutes</span>
       </div>
       <h1>Why Inference Got Cheap: MoE, Speculative Decoding and Caching</h1>
     </header>
 
-    <section class="part" id="what">
-      <div class="part-head"><span class="num">Part 1</span><h2>Why prices fell</h2></div>
+    <section class="part" id="idea">
+      <div class="part-head"><span class="num">The idea</span><h2>Four ways to waste less per answer</h2></div>
       <div class="prose">
         <div class="callout key"><span class="k">In one sentence</span>Inference (running a trained model to get answers) got cheap because several tricks <b>read fewer weights, get more tokens per read, or skip repeated work</b>, and the savings stacked.</div>
-        <p>Picture a bank assistant answering 200,000 questions a day. Every call carries the same 6,000-word instruction block. Paying full price each time is like refuelling from empty before every taxi trip.</p>
-        <p>The key fact: generating text is <b>memory-bound</b>. For each token (a word or word piece) the chip reads every active weight from memory and does little arithmetic with it, like a chef who spends the shift walking to the pantry. So anything that reads fewer weights, gets more tokens per read, or avoids repeat work cuts cost.</p>
-      </div>
-      <figure class="figure">
-        <div class="fig-head"><span class="fig-title">Where each trick sits on the path of one question</span></div>
-        <svg class="pic" viewBox="0 0 620 200" role="img" aria-label="A question passes through a prompt cache, a router, then a big mixture-of-experts model that uses speculative decoding, and out comes an answer">
-          <rect class="card" x="10" y="40" width="100" height="60" rx="8"/><text class="lab" x="30" y="75">Question</text>
-          <rect class="card" x="150" y="40" width="110" height="60" rx="8"/><text class="big" x="170" y="66">Cache</text><text class="lab" x="164" y="86">skip repeats</text>
-          <rect class="card" x="300" y="40" width="110" height="60" rx="8"/><text class="big" x="320" y="66">Router</text><text class="lab" x="312" y="86">small or big?</text>
-          <rect class="card" x="450" y="40" width="160" height="60" rx="8"/><text class="big" x="470" y="66">Big model</text><text class="lab" x="464" y="86">MoE + draft check</text>
-          <path class="ink" d="M110,70H148M260,70H298M410,70H448"/>
-          <text class="lab" x="150" y="130">Same answer</text>
-          <text class="lab" x="300" y="130">Answer may change</text>
-          <text class="lab" x="450" y="130">Different model</text>
-          <path class="thin" d="M150,138H260M300,138H410M450,138H610"/>
-          <text class="lab" x="10" y="180">Retrieval instead of stuffing is a further lever that changes what the model sees.</text>
-        </svg>
-      </figure>
-      <div class="prose">
-        <h3 class="sub" id="levers">The five levers</h3>
-        <table class="data">
-          <tr><th>Trick</th><th>What it avoids</th><th>Changes the answer?</th></tr>
-          <tr><td><b>Mixture of experts</b></td><td>Using most weights per token</td><td>It is a different model</td></tr>
-          <tr><td><b>Speculative decoding</b></td><td>One big-model pass per token</td><td>No</td></tr>
-          <tr><td><b>Prompt caching</b></td><td>Re-reading a repeated start</td><td>No</td></tr>
-          <tr><td><b>Routing</b></td><td>Big model on an easy question</td><td>Yes, measure it</td></tr>
-          <tr><td><b>Retrieval</b></td><td>Reading the whole library per call</td><td>Yes, measure it</td></tr>
-        </table>
-        <p>Sort by the last column. Speculative decoding and caching are free lunches. Routing, smaller experts and retrieval trade some quality for money, so they need evaluation.</p>
+        <p>We follow one case: a bank assistant answering 200,000 questions a day, every call carrying the same 6,000-word instruction block. Each step removes one waste.</p>
       </div>
     </section>
 
-    <section class="part" id="how">
-      <div class="part-head"><span class="num">Part 2</span><h2>How each trick works</h2></div>
+    <section class="part" id="step1">
+      <div class="part-head"><span class="num">Step 1</span><h2>Where the cost comes from</h2></div>
       <div class="prose">
-        <h3 class="sub" id="moe">Mixture of experts (MoE)</h3>
-        <p>A normal ("dense") model sends every token past every weight. An MoE has many parallel "expert" blocks and a small <b>router</b> that sends each token to only the best few, like a triage nurse sending each patient to the right specialists.</p>
+        <p>Generating text is <b>memory-bound</b>. For each token (a word or word-piece) the chip reads every active weight from memory and does little arithmetic with it, like a chef who spends the shift walking to the pantry.</p>
+        <p>So a plain "dense" model wastes in three ways: every token passes every weight, each big-model pass gives just one token, and the 6,000-word block is read afresh on all 200,000 calls. The next steps remove them one at a time.</p>
+      </div>
+    </section>
+
+    <section class="part" id="step2">
+      <div class="part-head"><span class="num">Step 2</span><h2>Read fewer weights: mixture of experts</h2></div>
+      <div class="prose">
+        <p>A mixture of experts (MoE) has many parallel "expert" blocks and a small <b>router</b> that sends each token to only the best few, like a triage nurse sending each patient to the right specialists.</p>
       </div>
       <figure class="figure">
         <div class="fig-head"><span class="fig-title">One token, eight experts, two used</span></div>
@@ -112,14 +88,19 @@
         </svg>
       </figure>
       <div class="prose">
-        <p>Two numbers matter. <b>Total parameters</b> is what you must store in memory. <b>Active parameters</b> is what each token uses, and sets the compute. "600 billion total, 35 billion active" stores like a huge model and computes like a mid-sized one.</p>
+        <p><b>Total parameters</b> is what you must store. <b>Active parameters</b> is what each token uses, and sets the compute. "600 billion total, 35 billion active" computes like a mid-sized model but stores like a huge one.</p>
         <ul>
-          <li><strong>Memory does not shrink.</strong> All experts must sit in fast memory, so hosting cost follows the total.</li>
-          <li><strong>Quality sits between</strong> a dense model of the active size and one of the total size.</li>
-          <li><strong>Experts are not subject specialists.</strong> They split on token patterns, not "banking" or "French".</li>
-        </ul>
-        <h3 class="sub" id="spec">Speculative decoding</h3>
-        <p>Checking is cheaper than writing. A teacher marks a whole page in one pass, though the pupil wrote it word by word. Here a small <b>draft</b> model guesses the next few tokens. The big model checks them all in one pass, keeps those it agrees with, and corrects the first it does not.</p>
+          <li><b>Memory does not shrink.</b> Any token may need any expert, so all must sit in fast memory and hosting cost follows the total.</li>
+          <li><b>Quality sits between</b> a dense model of the active size and one of the total size.</li>
+                  </ul>
+        <p>Still left: each big-model pass produces only one token.</p>
+      </div>
+    </section>
+
+    <section class="part" id="step3">
+      <div class="part-head"><span class="num">Step 3</span><h2>More tokens per read: speculative decoding</h2></div>
+      <div class="prose">
+        <p>Checking is cheaper than writing. A small <b>draft</b> model guesses the next few tokens. The big model checks them all in one pass, keeps those it agrees with, and corrects the first it does not.</p>
       </div>
       <figure class="figure">
         <div class="fig-head"><span class="fig-title">Draft guesses four tokens, the big model checks them in one pass</span></div>
@@ -135,68 +116,78 @@
           <rect class="card" x="360" y="84" width="100" height="32" rx="6"/><text class="acc-t" x="390" y="105">keep</text>
           <rect class="card" x="470" y="84" width="100" height="32" rx="6" style="stroke:var(--bad)"/><text class="lab" x="490" y="105" style="fill:var(--bad)">30,000</text>
           <path class="thin" d="M190,46V82M300,46V82M410,46V82M520,46V82"/>
-          <text class="lab" x="140" y="140">Four tokens' worth of work, one big-model pass.</text>
+          <text class="lab" x="140" y="140">Four tokens from one big-model pass: three kept, one corrected.</text>
         </svg>
       </figure>
       <div class="prose">
-        <p>The big model's check means the output follows exactly what it would have written alone. It is a speed trick, not a quality trade. A poor draft wastes time, never accuracy. Templated letters speed up a lot, creative text much less.</p>
-        <h3 class="sub" id="cache">Prompt caching</h3>
-        <p>The <b>KV cache</b> is the model's notes on what it has already read. If a new prompt starts with exactly the same tokens as a recent one, the server reuses the notes and processes only the new end. It is a bookmark: you resume rather than re-read.</p>
+        <p>Because the big model checks every token, the output is exactly what it would have written alone. A poor draft wastes time, never accuracy. Templated letters speed up a lot because the draft is right more often; creative text much less.</p>
+        <p>It spends spare arithmetic capacity, so a busy server shared by many users gains less. Still left: the 6,000-word block is read again on every call.</p>
+      </div>
+    </section>
+
+    <section class="part" id="step4">
+      <div class="part-head"><span class="num">Step 4</span><h2>Skip repeated work: prompt caching</h2></div>
+      <div class="prose">
+        <p>The <b>KV cache</b> is the model's notes on what it has already read. If a new prompt starts with exactly the same tokens as a recent one, the server reuses the notes and processes only the new end, like resuming from a bookmark.</p>
+        <p>For our assistant, 200,000 calls × 6,000 words is 1.2 billion words read a day. With caching, the block is read in full only when the cache expires (minutes to hours), and providers charge a fraction of the normal input price for cache reads. Because the match runs from the first token:</p>
         <ol>
-          <li><strong>Put stable text first:</strong> system prompt, policies, examples.</li>
-          <li><strong>Put varying text last:</strong> the customer's question.</li>
-          <li><strong>Never put a timestamp or user name at the top.</strong> One changed token at the front breaks the whole match.</li>
+          <li><b>Put stable text first:</b> system prompt, policies, examples.</li>
+          <li><b>Put varying text last:</b> the customer's question.</li>
+          <li><b>Never put a timestamp or user name at the top:</b> one changed token there breaks the whole match.</li>
         </ol>
-        <p>Providers charge a fraction of the normal input price for cache reads, and caches expire after minutes to hours.</p>
-        <h3 class="sub" id="route">Routing</h3>
-        <p>Big models cost many times more than small ones, and most questions are easy. A <b>router</b> picks the model. A <b>cascade</b> always tries the cheap model first and escalates if its answer looks unreliable. A <b>pre-router</b> (a small classifier) picks before answering. <b>Rules</b> are the simplest: balance enquiries go small, credit memos go big.</p>
-        <h3 class="sub" id="know">Long context or retrieval</h3>
-        <p>Stuffing a whole document into every prompt means paying to read it every call. <b>Retrieval</b> searches an index and sends only the best few passages. A 400-page policy is about 200,000 tokens, against roughly 3,500 for retrieval, so stuffing costs far more per question even with caching.</p>
+      </div>
+    </section>
+
+    <section class="part" id="step5">
+      <div class="part-head"><span class="num">Step 5</span><h2>Do less work: routing and retrieval</h2></div>
+      <div class="prose">
+        <p>Last waste: the big model answers easy questions, and long documents are re-read. Both fixes change <b>what the model does</b>, so unlike Steps 3 and 4 they can change the answers.</p>
+        <ul>
+          <li><b>Routing.</b> Most questions are easy and big models cost far more. A <b>cascade</b> tries the cheap model first and escalates if its answer looks unreliable; <b>rules</b> are simplest (balance enquiries small, credit memos big). If the cheap model takes 60% at AED 2 per 1,000 and the big one costs AED 30, the bill is 2 + 0.4 × 30 = AED 14, not 12, because the cheap model runs on every question. That is 53% off. The unknown is the quality of the accepted 60%.</li>
+          <li><b>Retrieval.</b> Stuffing a 400-page policy into every prompt means about 200,000 tokens per call. Retrieval searches an index and sends only the best passages, roughly 3,500 tokens: about 57 times fewer. A passage the search misses is never seen.</li>
+        </ul>
       </div>
     </section>
 
     <section class="part" id="read">
-      <div class="part-head"><span class="num">Part 3</span><h2>How to read the claims</h2></div>
-      <div class="prose">
-        <div class="read-ex">
-          <div><b>"600 billion parameters, 35 billion active."</b> Compute is that of a 35 billion model. Memory needed is that of a 600 billion model. Ask for both numbers.</div>
-          <div><b>"2.4x faster with speculative decoding."</b> Fine, and the answers are unchanged. It depends on how often the draft is right, which you must measure on your own traffic.</div>
-          <div><b>"60% of questions handled by the cheap model."</b> The cheap model still runs on every question, and the escalated 40% pay both prices. The cost saving is real. The quality of the accepted 60% is the unknown.</div>
-          <div><b>"Cache hit rate 0%."</b> Something near the top of the prompt changes every call. Check the cache-hit field in the usage output.</div>
-        </div>
-      </div>
-    </section>
-
-    <section class="part" id="use">
-      <div class="part-head"><span class="num">Part 4</span><h2>Which to use</h2></div>
-      <div class="table-wrap"><table class="data">
-        <tr><th>Trick</th><th>Strong at</th><th>Weak at</th></tr>
-        <tr><td><b>MoE</b></td><td>Cheap compute at scale, high traffic</td><td>Large memory, little gain for one user</td></tr>
-        <tr><td><b>Speculative decoding</b></td><td>Fast replies for one user, no quality loss</td><td>Less benefit on a saturated server</td></tr>
-        <tr><td><b>Prompt caching</b></td><td>Long repeated instructions</td><td>Breaks if the start changes</td></tr>
-        <tr><td><b>Routing</b></td><td>Large savings when most questions are easy</td><td>Needs a good easy-versus-hard signal</td></tr>
-        <tr><td><b>Retrieval</b></td><td>Big, changing libraries with citations</td><td>A missed passage is never seen</td></tr>
-      </table></div>
-      <div class="prose" style="margin-top:18px">
-        <p><strong>Start with</strong> caching (free) and rules-based routing, then add the others as traffic grows. Always pair a cost number with a quality number.</p>
-        <p><strong>In banking,</strong> route by risk as well as difficulty: a cheap model should never be the only author of an adverse decision that reaches a customer. Ask your provider how tenants are isolated before putting customer data in cached prompts.</p>
+      <div class="part-head"><span class="num">Recap</span><h2>The whole stack in five lines</h2></div>
+      <ol class="chain">
+        <li>Generation is memory-bound: cost follows weights read, tokens and repeats.</li>
+        <li>MoE reads only a few experts per token, but stores them all.</li>
+        <li>Speculative decoding gets several tokens per big-model pass, with identical output.</li>
+        <li>Caching skips re-reading an unchanged start.</li>
+        <li>Routing and retrieval send less work to the big model, and can change answers.</li>
+      </ol>
+      <div class="prose" style="margin-top:20px">
+        <h3 class="sub" id="claims">Reading the claims</h3>
+        <ul>
+          <li><b>"600 billion parameters, 35 billion active."</b> Compute is that of 35 billion, memory that of 600 billion (Step 2). Ask for both numbers.</li>
+          <li><b>"2.4x faster with speculative decoding."</b> Answers are unchanged, but speed depends on how often the draft is right (Step 3): measure it on your traffic.</li>
+          <li><b>"Cache hit rate 0%."</b> Something near the top of the prompt changes every call (Step 4). Check the cache-hit field in the usage output.</li>
+        </ul>
+        <h3 class="sub" id="when">When to use it</h3>
+        <ul>
+          <li><b>Free lunches:</b> caching and speculative decoding never change the answer, because the same tokens are reused or the big model checks each one. Start with caching and rules-based routing.</li>
+          <li><b>Trade quality for money:</b> routing and retrieval change what is answered or seen, so pair a cost number with a quality number.</li>
+        </ul>
+        <p><b>In banking,</b> route by risk as well as difficulty: a cheap model should never be the only author of an adverse decision that reaches a customer. Ask how tenants are isolated before putting customer data in cached prompts.</p>
       </div>
     </section>
 
     <section class="part" id="check">
-      <div class="part-head"><span class="num">Part 5</span><h2>Common mistakes and quick check</h2></div>
+      <div class="part-head"><span class="num">Check</span><h2>Common mistakes and quick check</h2></div>
       <ul class="fails">
-        <li><div class="t">Judging an MoE by one number</div><p>"600 billion, so as good as a 600 billion dense model", or "35 billion active, so cheap to host". Quality sits between the two, and hosting follows the total.</p></li>
-        <li><div class="t">Breaking the cache by accident</div><p>A timestamp or user name near the top makes every call a miss. Move variable text to the end.</p></li>
-        <li><div class="t">A router that sends hard cases to the cheap model</div><p>Self-reported confidence is often overconfident. Measure accuracy of accepted answers by category, including rare ones.</p></li>
-        <li><div class="t">Stuffing everything into the prompt</div><p>It costs more, runs slower and can show a user documents they should not see. Compare it with retrieval on your own questions.</p></li>
+        <li><div class="t">Judging an MoE by one number</div><p>"600 billion, so as good as a 600 billion dense model" and "35 billion active, so cheap to host" are both wrong: quality sits between, and hosting follows the total.</p></li>
+        <li><div class="t">Breaking the cache by accident</div><p>The cache matches from the first token, so a timestamp at the top makes every call a miss.</p></li>
+        <li><div class="t">A router that sends hard cases to the cheap model</div><p>A cascade relies on the cheap model judging its own answer, and self-reported confidence is often overconfident. Measure accepted answers by category, including rare ones.</p></li>
+        <li><div class="t">Stuffing everything into the prompt</div><p>Every call pays to read it all, it runs slower, and it can show a user documents they should not see.</p></li>
       </ul>
       <div class="qa">
         <details class="reveal"><summary>1. Which number drives compute per token for an MoE, and which drives memory?</summary><div class="ans"><p>Active parameters drive compute. Total parameters drive memory, because every expert must be loaded.</p></div></details>
-        <details class="reveal"><summary>2. Speculative decoding uses a draft model that is often wrong. What happens to speed and to answers?</summary><div class="ans"><p>Speed drops, because most drafts are rejected. The answers do not change, because the big model checks every token.</p></div></details>
-        <details class="reveal"><summary>3. Why does speculative decoding not change outputs, while a cascade does?</summary><div class="ans"><p>In speculative decoding the big model checks every token. In a cascade an accepted cheap answer is final, so a different model wrote it.</p></div></details>
-        <details class="reveal"><summary>4. A prompt starts "Today is 6 November 2026, 14:03:22" and cache hits are zero. Why, and what is the fix?</summary><div class="ans"><p>Caching needs an identical start, and the time changes every second. Move it after the stable policy text.</p></div></details>
-        <details class="reveal"><summary>5. A cascade accepts 60% of questions at AED 2 per 1,000, and the big model costs AED 30. Why is the cost not 40% of AED 30?</summary><div class="ans"><p>The cheap model runs on every question, and the escalated 40% also pay the big price: about AED 14 per 1,000 in total.</p></div></details>
+        <details class="reveal"><summary>2. The draft model is often wrong. What happens to speed and to answers?</summary><div class="ans"><p>Speed drops, because most drafts are rejected. Answers do not change, because the big model checks every token.</p></div></details>
+        <details class="reveal"><summary>3. A prompt starts "Today is 6 November 2026, 14:03:22" and cache hits are zero. Why?</summary><div class="ans"><p>Caching needs an identical start, and the time changes every second. Move it after the stable policy text.</p></div></details>
+        <details class="reveal"><summary>4. Why is the cascade's cost AED 14 per 1,000 and not 40% of AED 30?</summary><div class="ans"><p>The cheap model runs on every question (AED 2), and the escalated 40% also pay the big price (0.4 × 30 = 12).</p></div></details>
+        <details class="reveal"><summary>5. Why does speculative decoding not change outputs, while a cascade does?</summary><div class="ans"><p>In speculative decoding the big model checks every token. In a cascade an accepted cheap answer is final, so a different model wrote it.</p></div></details>
       </div>
     </section>
 

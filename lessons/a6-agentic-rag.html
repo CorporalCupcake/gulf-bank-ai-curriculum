@@ -22,6 +22,9 @@
   .figure .pic text.acc-t { fill: var(--accent); font-weight: 600; }
   .figure .pic text.bad-t { fill: var(--bad); font-weight: 600; }
   .figure .pic text.mut { fill: var(--muted); font-size: 12px; }
+  .chain { counter-reset: c; list-style: none; padding: 0; max-width: var(--measure); display: grid; gap: 8px; }
+  .chain li { counter-increment: c; padding: 10px 14px 10px 44px; position: relative; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 10px 10px 0; }
+  .chain li::before { content: counter(c); position: absolute; left: 14px; top: 10px; font-weight: 700; color: var(--accent); }
 </style>
 </head>
 <body>
@@ -43,17 +46,40 @@
         <span>S1.6</span>
         <span class="pill n">90 days</span>
         
-        <span>About 8 minutes</span>
+        <span>About 6 minutes</span>
       </div>
       <h1>Agentic RAG and GraphRAG</h1>
     </header>
 
-    <section class="part" id="what">
-      <div class="part-head"><span class="num">Part 1</span><h2>What they are</h2></div>
+    <section class="part" id="idea">
+      <div class="part-head"><span class="num">The idea</span><h2>Search in a loop, or search a map</h2></div>
       <div class="prose">
         <div class="callout key"><span class="k">In one sentence</span><b>Agentic RAG</b> lets the model search again and again until it has enough to answer. <b>GraphRAG</b> searches a map of how things are linked, instead of only a pile of passages.</div>
-        <p>Basic RAG (retrieval-augmented generation) does one search, takes the top few passages and answers from them. That works for "what does our policy say about X?". It fails when the answer needs a fact from one document to know what to look for in another.</p>
-        <p>Running example: a relationship manager asks, <em>"Which of our clients buy from a supplier owned by the group that just defaulted?"</em> No single passage names both the group and the client. One search cannot find the chain, but a loop or a map can.</p>
+        <p>Our case: Al-Noor Group has just defaulted, and a manager asks <em>"Which of our clients buy from a supplier owned by Al-Noor Group?"</em> Two documents hold the answer.</p>
+      </div>
+      <div class="table-wrap"><table class="data">
+        <tr><th>Document</th><th>Says</th></tr>
+        <tr><td>Ownership register</td><td>Al-Noor Group owns Delta Steel and Gulf Pipes.</td></tr>
+        <tr><td>Our contract files</td><td>Delta Steel supplies Riyadh Builders. Gulf Pipes supplies Najd Contracting.</td></tr>
+      </table></div>
+    </section>
+
+    <section class="part" id="step1">
+      <div class="part-head"><span class="num">Step 1</span><h2>The simplest version: one search</h2></div>
+      <div class="prose">
+        <p>Basic RAG (retrieval-augmented generation) does one search and answers from the top few passages. That works for "what does our policy say about X?".</p>
+        <p>Here it fails. Search ranks passages by how well they match the question's words, and neither document contains both "Al-Noor" and a client name, so the top hits are probably news about the default. The cause: the second lookup (the suppliers' customers) depends on the first (who Al-Noor owns), which one search cannot know in advance.</p>
+      </div>
+    </section>
+
+    <section class="part" id="step2">
+      <div class="part-head"><span class="num">Step 2</span><h2>The fix: search again. That is agentic RAG</h2></div>
+      <div class="prose">
+        <ol>
+          <li>Search "who does Al-Noor Group own?" and read the result: Delta Steel and Gulf Pipes.</li>
+          <li>Ask "enough yet?" No, we do not know their customers. Write a new query from what was just learned: "who do Delta Steel and Gulf Pipes supply?" The result: Riyadh Builders and Najd Contracting.</li>
+          <li>Enough now. Answer only from the evidence, citing both documents.</li>
+        </ol>
       </div>
       <figure class="figure">
         <div class="fig-head"><span class="fig-title">Agentic RAG: search, check, search again</span></div>
@@ -72,102 +98,92 @@
         </svg>
       </figure>
       <div class="prose">
-        <h3 class="sub" id="differs">How they differ from basic RAG</h3>
+        <p>The model decides what to search next, which source to use (a policy index, a database, the web) and when to stop. So agentic RAG costs several searches with variable delay, where basic RAG is one fixed, cheap search.</p>
+      </div>
+    </section>
+
+    <section class="part" id="step3">
+      <div class="part-head"><span class="num">Step 3</span><h2>The new problem: when to stop</h2></div>
+      <div class="prose">
+        <p>Asked "do you have enough?", a model tends to say yes. After search 1 it could answer "Delta Steel and Gulf Pipes", which is half the evidence stated with full confidence. Variants such as Self-RAG and Corrective RAG differ mainly in how this is judged.</p>
+        <p>Two fixes: a separate checker, with every claim citing a passage; and a <b>step budget</b> (say 6 searches):</p>
         <ul>
-          <li><strong>Basic RAG:</strong> one search, fixed. Cheap and predictable.</li>
-          <li><strong>Agentic RAG:</strong> several searches, and the model chooses the next query, which source to use and when to stop. It is the agent loop from the next lesson, with search as the main tool.</li>
-          <li><strong>GraphRAG:</strong> the search itself changes. You store entities (companies, people, accounts) and the links between them, and walk along the links.</li>
+          <li><b>Too low:</b> it runs out before finding the second fact. It should say "I could not find this", not guess.</li>
+          <li><b>Too high, or none:</b> cost and delay climb, and each extra step is another chance to read a bad or poisoned document.</li>
         </ul>
       </div>
     </section>
 
-    <section class="part" id="how">
-      <div class="part-head"><span class="num">Part 2</span><h2>How they work</h2></div>
+    <section class="part" id="step4">
+      <div class="part-head"><span class="num">Step 4</span><h2>A different fix: search a map. That is GraphRAG</h2></div>
       <div class="prose">
-        <h3 class="sub" id="agentic">Agentic RAG, step by step</h3>
+        <p>Our question is really about links: "owns", then "supplies". GraphRAG stores entities (companies, people, accounts) and labelled links, then walks along them:</p>
         <ol>
-          <li>Break the question into what you still need to know: "who does the defaulted group own?"</li>
-          <li>Search for that, and read what comes back.</li>
-          <li>Ask: "do I have enough?" If not, write a new query using what you just learned: "who do those companies supply?"</li>
-          <li>Stop when satisfied, or when a step budget (say 6 searches) runs out.</li>
-          <li>Answer only from the evidence collected, citing each passage.</li>
+          <li>Find the starting node by ordinary search: "Al-Noor Group".</li>
+          <li>Collect everything within <b>k hops</b>: k link-steps away, like friends of friends.</li>
+          <li>Pass those facts, plus relevant passages, to the model.</li>
         </ol>
-        <p>The model may also pick <em>where</em> to search: a policy index, a database, or the web. Research variants (Self-RAG, Corrective RAG) mostly differ in how the model judges whether results are good enough.</p>
       </div>
       <figure class="figure">
         <div class="fig-head"><span class="fig-title">GraphRAG: walk the links, hop by hop</span></div>
-        <svg class="pic" viewBox="0 0 620 170" role="img" aria-label="Chain of four boxes: defaulted group owns Company A, which supplies Client B, which is guaranteed by Client C, with hop counts below">
+        <svg class="pic" viewBox="0 0 620 200" role="img" aria-label="A graph: the defaulted Al-Noor Group owns Delta Steel and Gulf Pipes, one hop away; Delta Steel supplies Riyadh Builders and Gulf Pipes supplies Najd Contracting, two hops away">
           <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:var(--ink)"/></marker></defs>
-          <rect class="warn" x="10" y="40" width="90" height="50" rx="8"/><text x="24" y="62">Defaulted</text><text x="36" y="80">group</text>
-          <rect class="card" x="175" y="40" width="90" height="50" rx="8"/><text x="190" y="70">Company A</text>
-          <rect class="hi" x="340" y="40" width="90" height="50" rx="8"/><text x="361" y="70">Client B</text>
-          <rect class="card" x="505" y="40" width="90" height="50" rx="8"/><text x="526" y="70">Client C</text>
-          <path class="ink" d="M100,65H173" marker-end="url(#a2)"/><text x="122" y="56">owns</text>
-          <path class="ink" d="M265,65H338" marker-end="url(#a2)"/><text x="283" y="56">supplies</text>
-          <path class="ink" d="M430,65H503" marker-end="url(#a2)"/><text x="441" y="56">guarantees</text>
-          <text class="mut" x="196" y="116">1 hop</text><text class="mut" x="358" y="116">2 hops</text><text class="mut" x="523" y="116">3 hops</text>
-          <text class="acc-t" x="300" y="150">Client B is the one we want: two hops from the group</text>
+          <rect class="warn" x="10" y="80" width="110" height="40" rx="8"/><text x="65" y="105" text-anchor="middle">Al-Noor Group</text>
+          <text class="bad-t" x="65" y="138" text-anchor="middle">defaulted</text>
+          <rect class="card" x="190" y="30" width="110" height="40" rx="8"/><text x="245" y="55" text-anchor="middle">Delta Steel</text>
+          <rect class="card" x="190" y="130" width="110" height="40" rx="8"/><text x="245" y="155" text-anchor="middle">Gulf Pipes</text>
+          <rect class="hi" x="390" y="30" width="130" height="40" rx="8"/><text x="455" y="55" text-anchor="middle">Riyadh Builders</text>
+          <rect class="hi" x="390" y="130" width="130" height="40" rx="8"/><text x="455" y="155" text-anchor="middle">Najd Contracting</text>
+          <path class="ink" d="M120,90L188,52" marker-end="url(#a2)"/><text x="124" y="60">owns</text>
+          <path class="ink" d="M120,110L188,148" marker-end="url(#a2)"/><text x="126" y="150">owns</text>
+          <path class="ink" d="M300,50H388" marker-end="url(#a2)"/><text x="318" y="44">supplies</text>
+          <path class="ink" d="M300,150H388" marker-end="url(#a2)"/><text x="318" y="144">supplies</text>
+          <text class="mut" x="245" y="22" text-anchor="middle">1 hop</text><text class="mut" x="455" y="22" text-anchor="middle">2 hops</text>
+          <text class="acc-t" x="310" y="192" text-anchor="middle">Both clients are two hops from the group</text>
         </svg>
       </figure>
       <div class="prose">
-        <h3 class="sub" id="graph">GraphRAG, step by step</h3>
-        <ol>
-          <li>Build the graph: nodes for companies and people, labelled links such as "owns", "supplies", "guarantees".</li>
-          <li>Find the starting node, often by ordinary search ("the defaulted group").</li>
-          <li>Collect everything within <b>k hops</b>: k link-steps away, like friends of friends.</li>
-          <li>Pass those facts, plus the relevant passages, to the model to write the answer.</li>
-        </ol>
-        <p>There are two ways to get the graph. An <b>LLM can extract it from text</b> (the Microsoft Research 2024 approach), which suits corpus-wide questions such as "what themes run through these credit files?" but costs one model call per chunk up front. Or you use a <b>graph you already have</b>, such as ownership registers or payment networks. That is cheaper, easier to audit, and often what ships.</p>
+        <p>Two hops reach both clients with no query writing, and the path is the explanation. The settings matter:</p>
+        <ul>
+          <li><b>Hops too few:</b> with 1 hop you find Delta Steel and Gulf Pipes but never the clients.</li>
+          <li><b>Hops too many:</b> each hop multiplies the count. If each company has about 5 links, 2 hops reach about 25 entities and 5 hops about 3,125. Two or three is usual.</li>
+          <li><b>Missing links:</b> a link the graph lacks silently cuts off everything behind it. If Gulf Pipes were missing, Najd Contracting would look safe.</li>
+        </ul>
+        <p>Build the graph by <b>having an LLM extract it from text</b> (the Microsoft Research 2024 approach), which suits corpus-wide questions such as themes across credit files but costs one model call per chunk. Or use a <b>graph you already have</b>, such as ownership registers or payment networks: cheaper, easier to audit, often what ships.</p>
       </div>
     </section>
 
     <section class="part" id="read">
-      <div class="part-head"><span class="num">Part 3</span><h2>How to think about the settings</h2></div>
-      <div class="prose">
+      <div class="part-head"><span class="num">Recap</span><h2>The whole build in four lines</h2></div>
+      <ol class="chain">
+        <li>One search cannot answer a question whose second lookup depends on the first.</li>
+        <li>Agentic RAG searches in a loop, writing each query from the last result.</li>
+        <li>A step budget and a checker stop it quitting early or never.</li>
+        <li>GraphRAG instead walks stored links, hop by hop.</li>
+      </ol>
+      <div class="prose" style="margin-top:20px">
+        <h3 class="sub" id="when">When to use it</h3>
         <ul>
-          <li><strong>Step budget too low:</strong> the agent runs out before finding the second fact. It should say "I could not find this", not guess.</li>
-          <li><strong>Step budget too high:</strong> cost and delay climb, and each extra step is another chance to read a bad or poisoned document.</li>
-          <li><strong>Hops too few:</strong> with 1 hop you find Company A but never Client B. Indirect exposure is missed.</li>
-          <li><strong>Hops too many:</strong> each hop multiplies the count, so 4 or 5 hops can return most of the bank. Two or three is usual.</li>
-          <li><strong>Missing links:</strong> a link the graph does not hold silently cuts off everything behind it. A graph is only as complete as its data.</li>
+          <li><b>Basic RAG first,</b> with good chunking and hybrid search. Add a loop or graph only for questions that measurably fail without it: each adds cost and testing.</li>
+          <li><b>Agentic RAG</b> when one fact leads to the next; weak on predictable cost.</li>
+          <li><b>GraphRAG</b> for ownership, supply and guarantee chains, because the answer is the links. Weak where links are missing or stale.</li>
         </ul>
-        <p><strong>The weak point of agentic RAG is the stopping decision.</strong> Asked "do you have enough?", a model tends to say yes. Use a separate checker, and require every claim in the answer to cite a passage.</p>
-      </div>
-    </section>
-
-    <section class="part" id="choose">
-      <div class="part-head"><span class="num">Part 4</span><h2>Which to use</h2></div>
-      <div class="table-wrap"><table class="data">
-        <tr><th>Approach</th><th>Best for</th><th>Cost</th></tr>
-        <tr><td><b>Basic RAG</b></td><td>"What does policy X say about Y?"</td><td>One search. Cheapest.</td></tr>
-        <tr><td><b>Agentic RAG</b></td><td>Questions where one fact leads to the next</td><td>Several searches, variable delay</td></tr>
-        <tr><td><b>GraphRAG</b></td><td>Ownership, supply and guarantee chains; themes across many documents</td><td>Building and maintaining the graph</td></tr>
-        <tr><td><b>Both together</b></td><td>Search finds the entry point, the graph supplies the links, the agent loops</td><td>Highest, and hardest to test</td></tr>
-      </table></div>
-      <div class="prose" style="margin-top:18px">
-        <ul>
-          <li><strong>Agentic RAG is strong at</strong> multi-step questions, and weak at predictable cost and stopping at the right time.</li>
-          <li><strong>GraphRAG is strong at</strong> linked questions and at explaining <em>why</em> (the path is the explanation), and weak where links are missing or the graph is stale.</li>
-        </ul>
-        <p>Start with basic RAG, with good chunking and hybrid search. Add a loop or a graph only for questions that measurably fail without it.</p>
-        <p><strong>In banking,</strong> permission checks must run inside the search, using the asker's identity, because a model told "do not reveal restricted files" can be talked out of it. A loop makes this matter more, since there are more searches to check.</p>
+        <p><b>In banking,</b> permission checks must run inside the search, using the asker's identity, because a model told "do not reveal restricted files" can be talked out of it. A loop makes this matter more: more searches to check.</p>
       </div>
     </section>
 
     <section class="part" id="check">
-      <div class="part-head"><span class="num">Part 5</span><h2>Common mistakes and quick check</h2></div>
+      <div class="part-head"><span class="num">Check</span><h2>Common mistakes and quick check</h2></div>
       <ul class="fails">
-        <li><div class="t">Letting the model judge its own sufficiency</div><p>It will often say "enough" after a partial result, and then answer confidently from half the evidence.</p></li>
-        <li><div class="t">No step budget</div><p>A loop with no cap can run up cost or repeat the same search forever. Always cap it and hand off to a human.</p></li>
-        <li><div class="t">Building a graph for simple questions</div><p>If the answer sits in one passage, a graph adds cost and nothing else.</p></li>
-        <li><div class="t">Trusting a graph with gaps</div><p>A missing link makes an exposed client look safe. Check how complete the graph is before relying on it.</p></li>
+        <li><div class="t">Letting the model judge its own sufficiency</div><p>It tends to say "enough" after a partial result (Step 3) and answers confidently from half the evidence.</p></li>
+        <li><div class="t">Building a graph for simple questions</div><p>If the answer sits in one passage, there is no chain to walk, so a graph adds cost and nothing else.</p></li>
+        <li><div class="t">Trusting a graph with gaps</div><p>A missing link hides everything behind it (Step 4), so an exposed client looks safe. Check completeness first.</p></li>
       </ul>
       <div class="qa">
-        <details class="reveal"><summary>1. Why can one search not answer "which clients buy from the defaulted group's suppliers?"</summary><div class="ans"><p>No single passage names both ends, and the second search depends on what the first one finds.</p></div></details>
+        <details class="reveal"><summary>1. Why can one search not answer our question?</summary><div class="ans"><p>No passage names both ends, and the second search depends on what the first finds.</p></div></details>
         <details class="reveal"><summary>2. What three things does an agentic RAG model decide?</summary><div class="ans"><p>What to search for, where to search, and when to stop.</p></div></details>
-        <details class="reveal"><summary>3. What is a 2-hop traversal?</summary><div class="ans"><p>Collect everything reachable in at most two link-steps from the starting node.</p></div></details>
-        <details class="reveal"><summary>4. Why not use 5 hops to be safe?</summary><div class="ans"><p>The count multiplies with each hop, so you flood the model with distant, irrelevant entities.</p></div></details>
-        <details class="reveal"><summary>5. Which is cheaper to run: an LLM-built graph or an existing ownership register?</summary><div class="ans"><p>The existing register. The LLM-built graph costs a model call per chunk up front.</p></div></details>
+        <details class="reveal"><summary>3. In Step 4, which entities does a 2-hop traversal from Al-Noor Group collect, and why not use 5 hops to be safe?</summary><div class="ans"><p>Delta Steel, Gulf Pipes, Riyadh Builders and Najd Contracting. The count multiplies with each hop, so 5 hops flood the model with distant, irrelevant entities.</p></div></details>
+        <details class="reveal"><summary>4. Which is cheaper to run: an LLM-built graph or an existing ownership register?</summary><div class="ans"><p>The existing register. The LLM-built graph costs a model call per chunk up front.</p></div></details>
       </div>
     </section>
 
