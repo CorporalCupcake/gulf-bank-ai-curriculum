@@ -24,6 +24,9 @@
   .figure .pic text { fill: var(--ink); font-family: var(--font-body); font-size: 13px; }
   .figure .pic text.big { font-size: 15px; font-weight: 600; }
   .figure .pic text.mut { fill: var(--muted); font-size: 12px; }
+  .chain { counter-reset: c; list-style: none; padding: 0; max-width: var(--measure); display: grid; gap: 8px; }
+  .chain li { counter-increment: c; padding: 10px 14px 10px 44px; position: relative; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 10px 10px 0; }
+  .chain li::before { content: counter(c); position: absolute; left: 14px; top: 10px; font-weight: 700; color: var(--accent); }
 </style>
 </head>
 <body>
@@ -45,15 +48,24 @@
         <span>P2.2</span>
         <span class="pill d">Day one</span>
         <span class="star">★ Priority</span>
-        <span>About 9 minutes</span>
+        <span>About 7 minutes</span>
       </div>
       <h1>Deploying Models: Batch, Real-Time, Shadow and Canary</h1>
     </header>
 
-    <section class="part" id="what">
-      <div class="part-head"><span class="num">Part 1</span><h2>What deploying means</h2></div>
+        <section class="part" id="idea">
+      <div class="part-head"><span class="num">The idea</span><h2>Two questions every deployment answers</h2></div>
       <div class="prose">
         <div class="callout key"><span class="k">In one sentence</span>Deploying a model means putting it where real decisions use it, and every deployment answers two questions: <b>when does it score</b> (batch or real-time), and <b>how do we switch to a new version safely</b> (shadow, then canary).</div>
+        <p>We build the answer in four steps with one example: a bank's fraud model. A card payment must be scored in the 100 milliseconds (ms) between tap and reply; a product offer can wait overnight.</p>
+      </div>
+    </section>
+
+    <section class="part" id="step1">
+      <div class="part-head"><span class="num">Step 1</span><h2>When to score: batch first, then real-time</h2></div>
+      <div class="prose">
+        <p>The simplest version is <b>batch</b>: a scheduled job scores every customer overnight and stores the scores for the app to read. It suits churn and IFRS 9 (loan-loss accounting) runs. But a score is as old as the last run, so for a card payment it is up to a day stale.</p>
+        <p>The fix is <b>real-time</b>: an always-on service scores one request in tens to hundreds of ms. A third style, <b>streaming</b>, updates features such as "transactions in the last hour" within seconds. It is the hardest to build, because late events cause errors.</p>
       </div>
       <figure class="figure">
         <div class="fig-head"><span class="fig-title">Three ways to run a model</span></div>
@@ -63,39 +75,27 @@
         </svg>
       </figure>
       <div class="prose">
-        <p><strong>Running example:</strong> a bank's fraud model. A card payment must be scored in the 100 milliseconds (ms) between tap and reply. A product offer can be scored overnight. Scoring faster than a decision needs costs money. Scoring slower makes the answer stale before anyone acts.</p>
-        <h3 class="sub" id="differs">How it differs from training</h3>
+        <p><b>How to choose:</b> ask how fast the decision's value fades. If most is gone in minutes, score online. If it fades over days, a nightly batch captures almost all of it far more cheaply. Hybrids: batch builds a profile overnight, a light real-time model adds the live payment.</p>
         <ul>
-          <li><strong>Training</strong> happens once, on stored data, with no time limit.</li>
-          <li><strong>Deploying</strong> means the model runs again and again on live data, under a time limit, and customers feel its mistakes.</li>
-          <li><strong>A good test score</strong> is only about a third of the job. The rest is timing, safe release and watching it afterwards.</li>
+          <li><strong>Real-time limits the model.</strong> 300 features from five systems cannot be fetched within 100 ms, so teams train a smaller model or precompute features.</li>
+          <li><strong>Batch fails quietly.</strong> A dead real-time service pages someone, but a dead nightly job leaves yesterday's scores in use and looks normal. Add a freshness check that alarms when scores are too old.</li>
         </ul>
       </div>
     </section>
 
-    <section class="part" id="timing">
-      <div class="part-head"><span class="num">Part 2</span><h2>When does it score?</h2></div>
+    <section class="part" id="step2">
+      <div class="part-head"><span class="num">Step 2</span><h2>The problem: a new model arrives. Try it in shadow</h2></div>
       <div class="prose">
-        <p>Think of a printed timetable (batch), asking the driver right now (real-time), and a live departures board (streaming).</p>
-        <ul>
-          <li><strong>Batch:</strong> a scheduled job scores everyone and stores the scores. Used for churn, next-best-product and IFRS 9 (loan-loss accounting) runs. Scores are as old as the last run.</li>
-          <li><strong>Real-time:</strong> a service scores one request in tens to hundreds of ms. Used for card authorisation and instant-payment screening. It needs always-on servers.</li>
-          <li><strong>Streaming:</strong> events update features or scores within seconds to minutes, such as "transactions in the last hour". It is the hardest to build: late and out-of-order events cause errors.</li>
-        </ul>
-        <h3 class="sub" id="halflife">How to choose</h3>
-        <p>Ask how fast the decision's value fades. If most of it is gone in minutes, score online. If it fades over days, a daily batch captures almost all of it at a fraction of the cost.</p>
-        <ul>
-          <li><strong>Hybrids are common:</strong> batch builds a customer profile overnight, and a light real-time model adds the live payment.</li>
-          <li><strong>Real-time limits the model:</strong> a model needing 300 features from five systems blows a 100 ms budget. Teams train a smaller model or precompute features.</li>
-          <li><strong>Batch fails quietly:</strong> a dead real-time service pages someone. A dead nightly job leaves yesterday's scores in use and everything looks normal. Add a freshness check that alarms if scores are older than expected.</li>
-        </ul>
+        <p>Now the team has a new fraud model, the <b>challenger</b>, to replace the current <b>champion</b>. A fraud model that is 2 points worse crashes nothing: dashboards stay green and the losses show up weeks later. A good offline test score is only about a third of the job, so we cannot just switch.</p>
+        <p>The first fix is <b>shadow</b>: the challenger scores a copy of live traffic, logged but never acted on. You learn latency, errors, missing features and score spread, at zero customer risk.</p>
+        <p>The limit: its decisions never reach anyone, so you cannot learn whether they would have been better. If it would have blocked a payment the champion approved, you do not know it was fraud. Have people review a sample of disagreements.</p>
       </div>
     </section>
 
-    <section class="part" id="release">
-      <div class="part-head"><span class="num">Part 3</span><h2>How do we switch to a new model safely?</h2></div>
+    <section class="part" id="step3">
+      <div class="part-head"><span class="num">Step 3</span><h2>The fix: a canary for real outcomes</h2></div>
       <div class="prose">
-        <p>A fraud model that is 2 points worse crashes nothing. Dashboards stay green and the losses show up weeks later. So a new model (the <b>challenger</b>) is introduced like a trainee driver, while the current model (the <b>champion</b>) keeps working.</p>
+        <p>Shadow cannot show better decisions, so the next step lets the challenger decide for a small share of traffic: 1%, then 5%, 25%, 100%. This is a <b>canary</b>. It gives real outcomes with a live control group. Assign by customer, not per transaction, so each customer always meets one model.</p>
       </div>
       <figure class="figure">
         <div class="fig-head"><span class="fig-title">The usual path: each step risks more customers</span></div>
@@ -111,66 +111,54 @@
         </svg>
       </figure>
       <div class="prose">
+        <p>Skip shadow and infrastructure bugs reach customers. Skip canary and quality bugs do. <b>Blue-green</b> flips all traffic from the old environment to the new at once, with an instant switch back. It tests plumbing, not model quality.</p>
+        <p><b>Why a canary is slow to read:</b></p>
         <ul>
-          <li><strong>Shadow:</strong> the challenger scores a copy of live traffic. Its output is logged, never acted on. You learn latency, errors, missing features and score spread, with zero customer risk. You cannot learn whether its decisions would have been better.</li>
-          <li><strong>Canary:</strong> a small share of traffic (1%, then 5%, 25%, 100%) is decided by the challenger. You get real outcomes with a live control group. Assign by customer, not per transaction, so each customer always meets one model.</li>
-          <li><strong>Blue-green:</strong> traffic flips from the old environment to the new at once, with an instant switch back. It tests the plumbing, not model quality.</li>
+          <li><strong>Labels arrive late.</strong> Whether a payment was fraud may only be known when a customer disputes it, around 21 days later. Two days of traffic can say nothing about fraud, so watch fast proxies: approval rate, alert volume, analyst overrides.</li>
+          <li><strong>Rare events need cases, not traffic.</strong> A 1% canary sees few fraud cases, so it takes far longer than a 10% one, but a bigger one harms more customers if the model is bad.</li>
+          <li><strong>Very rare cases defeat it.</strong> With 40 money-laundering cases a month, a 10% canary sees about 4 and a 1% canary 0.4. It will never be statistically clear: rely on shadow comparison, expert review and a pre-agreed rollback plan.</li>
         </ul>
-        <p>Skip shadow and infrastructure bugs reach customers. Skip canary and quality bugs do.</p>
-        <h3 class="sub" id="guard">Guardrails and rollback</h3>
-        <ul>
-          <li><strong>Guardrails</strong> are limits agreed before release on latency, error rate, share of missing features, approval rate and, once outcomes arrive, precision and recall. Breach one and the canary rolls back automatically, without a meeting. Write the limits down before you see the numbers.</li>
-          <li><strong>A release is a sealed bundle:</strong> model, feature definitions, code version, training data, threshold, evaluation report and approval. Rolling back means moving a pointer to the previous bundle, not retraining under pressure.</li>
-          <li><strong>Rollback has limits:</strong> decisions already acted on, such as blocked accounts, are not undone. Keep a list of what the bad version decided.</li>
-        </ul>
+      </div>
+    </section>
+
+    <section class="part" id="step4">
+      <div class="part-head"><span class="num">Step 4</span><h2>Make it reversible: guardrails and rollback</h2></div>
+      <div class="prose">
+        <p>A canary protects customers only if it stops on trouble. <b>Guardrails</b> are limits agreed before release on latency, error rate, share of missing features, approval rate and, once outcomes arrive, precision and recall. Breach one and the canary rolls back automatically. Limits chosen after the numbers arrive get bent to fit, so write them down first.</p>
+        <p>Rollback must be fast, so a release is a <b>sealed bundle</b>: model, feature definitions, code version, training data, threshold, evaluation report and approval. Rolling back moves a pointer to the previous bundle, not retraining under pressure.</p>
+        <p>The limit: decisions already acted on, such as blocked accounts, are not undone. Keep a list of what the bad version decided.</p>
       </div>
     </section>
 
     <section class="part" id="read">
-      <div class="part-head"><span class="num">Part 4</span><h2>How to read a canary</h2></div>
-      <div class="prose">
+      <div class="part-head"><span class="num">Recap</span><h2>The whole path in four lines</h2></div>
+      <ol class="chain">
+        <li>Batch scores overnight; a card payment cannot wait, so score it in real time.</li>
+        <li>A new model might be worse without any alarm, so run it in shadow first.</li>
+        <li>Shadow cannot show better decisions, so give it a small canary share.</li>
+        <li>Agree guardrails first, ship a sealed bundle, and roll back by moving a pointer.</li>
+      </ol>
+      <div class="prose" style="margin-top:20px">
+        <h3 class="sub" id="when">When to use each</h3>
         <ul>
-          <li><strong>Labels are slow.</strong> Whether a payment was fraud may only be known after a customer disputes it, around 21 days later. A canary can have enough traffic in two days and still say nothing about fraud. So watch fast proxies too: approval rate, alert volume and how often analysts override the model.</li>
-          <li><strong>Rare events make small canaries slow.</strong> What counts is the number of fraud cases in each group, not transactions. A canary at 1% of traffic takes far longer to prove a problem than one at 10%, but a bigger canary harms more customers if the model is bad.</li>
-          <li><strong>Shadow disagreement is not accuracy.</strong> If the challenger would have blocked something the champion approved, you do not know it was fraud. Have people review a sample of disagreements.</li>
-          <li><strong>With very rare cases</strong> (say 40 money-laundering cases a month), a canary will never be statistically clear. Rely on shadow comparison, expert review and a pre-agreed rollback plan.</li>
+          <li><b>Batch:</b> the decision can wait hours or days, which costs far less than always-on servers. <b>Real-time:</b> the value fades in seconds.</li>
+          <li><b>Shadow:</b> first step for any new model, with no customer risk. <b>Canary:</b> when you need real outcomes first. <b>Blue-green:</b> infrastructure changes needing a fast way back.</li>
         </ul>
-      </div>
-    </section>
-
-    <section class="part" id="choose">
-      <div class="part-head"><span class="num">Part 5</span><h2>Which to use</h2></div>
-      <div class="table-wrap"><table class="data">
-        <tr><th>Pattern</th><th>Customers affected</th><th>Use it when</th></tr>
-        <tr><td><b>Batch</b></td><td>Via stored scores</td><td>The decision can wait hours or days</td></tr>
-        <tr><td><b>Real-time</b></td><td>Each request</td><td>The value fades in seconds, such as card payments</td></tr>
-        <tr><td><b>Shadow</b></td><td>None</td><td>First step for any new model: checks it runs and behaves</td></tr>
-        <tr><td><b>Canary</b></td><td>A small share</td><td>You need real outcomes before full release</td></tr>
-        <tr><td><b>Blue-green</b></td><td>All, at once</td><td>You are changing infrastructure and need a fast way back</td></tr>
-      </table></div>
-      <div class="prose">
-        <ul>
-          <li><strong>Strong at:</strong> shadow and canary together catch both plumbing and quality bugs before everyone is exposed.</li>
-          <li><strong>Weak at:</strong> none of them proves a model is good. Only real outcomes do, and they arrive late.</li>
-        </ul>
-        <p><strong>In banking,</strong> a model that influences a regulated decision, such as credit, needs independent validation before the canary, not after.</p>
+        <p><b>In banking,</b> a model that influences a regulated decision, such as credit, needs independent validation before the canary, not after.</p>
       </div>
     </section>
 
     <section class="part" id="check">
-      <div class="part-head"><span class="num">Part 6</span><h2>Common mistakes and quick check</h2></div>
+      <div class="part-head"><span class="num">Check</span><h2>Common mistakes and quick check</h2></div>
       <ul class="fails">
-        <li><div class="t">Real-time by default</div><p>Always-on serving is costly and fragile. If a nightly batch captures nearly all the value, use it.</p></li>
-        <li><div class="t">Silent batch failure</div><p>A job that dies leaves old scores in place. Check how old the scores are every day.</p></li>
-        <li><div class="t">Setting limits after seeing results</div><p>Limits chosen after the numbers arrive get bent to fit. Agree them first.</p></li>
-        <li><div class="t">Treating shadow as proof of quality</div><p>Shadow shows the model runs. It cannot show its decisions are better.</p></li>
+        <li><div class="t">Real-time by default</div><p>Always-on serving is costly and limits the model's features (Step 1). If a nightly batch captures nearly all the value, use it.</p></li>
+        <li><div class="t">Silent batch failure</div><p>A dead job raises no alarm and leaves old scores in place. Check how old the scores are every day.</p></li>
+        <li><div class="t">Treating shadow as proof of quality</div><p>Its decisions are never acted on (Step 2), so it shows the model runs, not that it is better.</p></li>
       </ul>
       <div class="qa">
-        <details class="reveal"><summary>1. What is the difference between a champion and a challenger?</summary><div class="ans"><p>The champion is the model currently making decisions. The challenger is the new version being tested against it.</p></div></details>
-        <details class="reveal"><summary>2. A decision loses most of its value within a minute. Batch or real-time?</summary><div class="ans"><p>Real-time (or streaming). A nightly batch would score long after the moment has passed.</p></div></details>
-        <details class="reveal"><summary>3. What can shadow mode tell you that a canary cannot, and the reverse?</summary><div class="ans"><p>Shadow tests the plumbing with zero customer risk, but cannot show better decisions. A canary shows real outcomes, but exposes some customers.</p></div></details>
-        <details class="reveal"><summary>4. Why does a canary on fraud take weeks even with lots of traffic?</summary><div class="ans"><p>Fraud labels arrive late, around 21 days, and fraud cases are rare. Traffic is not the limit; waiting for outcomes is.</p></div></details>
-        <details class="reveal"><summary>5. What does rolling back actually involve?</summary><div class="ans"><p>Moving a pointer to the previous sealed bundle. It does not undo decisions already acted on.</p></div></details>
+        <details class="reveal"><summary>1. A decision loses most of its value within a minute. Batch or real-time?</summary><div class="ans"><p>Real-time or streaming. A nightly batch would score long after the moment has passed.</p></div></details>
+        <details class="reveal"><summary>2. What can shadow tell you that a canary cannot, and the reverse?</summary><div class="ans"><p>Shadow tests the plumbing at zero customer risk but cannot show better decisions. A canary shows real outcomes but exposes some customers.</p></div></details>
+        <details class="reveal"><summary>3. Why does a canary on fraud take weeks even with lots of traffic?</summary><div class="ans"><p>Fraud labels arrive late, around 21 days, and fraud cases are rare. Waiting for outcomes, not traffic, is the limit.</p></div></details>
       </div>
     </section>
 

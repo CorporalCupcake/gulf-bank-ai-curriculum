@@ -14,7 +14,6 @@
   .pic .ink { stroke: var(--ink); stroke-width: 2; fill: none; }
   .pic .acc { stroke: var(--accent); stroke-width: 2.4; fill: none; }
   .pic .bad { stroke: var(--bad); stroke-width: 2.4; fill: none; }
-  .pic .thin { stroke: var(--muted); stroke-width: 1.2; fill: none; stroke-dasharray: 3 4; }
   .pic .card { fill: var(--sunk); stroke: var(--line); }
   .pic .cardacc { fill: var(--accent); fill-opacity: .14; stroke: var(--accent); }
   .pic .cardbad { fill: var(--bad); fill-opacity: .12; stroke: var(--bad); }
@@ -28,6 +27,9 @@
   .read-ex { display: grid; gap: 10px; max-width: var(--measure); }
   .read-ex div { padding: 12px 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); font-size: 15px; }
   .read-ex b { font-family: var(--font-mono); font-size: 14px; }
+  .chain { counter-reset: c; list-style: none; padding: 0; max-width: var(--measure); display: grid; gap: 8px; }
+  .chain li { counter-increment: c; padding: 10px 14px 10px 44px; position: relative; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 10px 10px 0; }
+  .chain li::before { content: counter(c); position: absolute; left: 14px; top: 10px; font-weight: 700; color: var(--accent); }
 </style>
 </head>
 <body>
@@ -49,17 +51,37 @@
         <span>S1.5</span>
         <span class="pill d">Day one</span>
         <span class="star">★ Priority</span>
-        <span>About 11 minutes</span>
+        <span>About 9 minutes</span>
       </div>
       <h1>Messy Documents: Parsing PDFs, Searching Page Images and Fixing RAG</h1>
     </header>
 
-    <section class="part" id="what">
-      <div class="part-head"><span class="num">Part 1</span><h2>Why parsing comes first</h2></div>
+    <section class="part" id="idea">
+      <div class="part-head"><span class="num">The idea</span><h2>If the text is wrong, everything after it is wrong</h2></div>
       <div class="prose">
         <div class="callout key"><span class="k">In one sentence</span>Parsing is <b>turning a PDF or scan into clean text that keeps the structure</b>, and if it goes wrong, every step after it (search, the model) works from garbage.</div>
-        <p>RAG (retrieval-augmented generation) means: find the relevant passages in your documents, then let a language model answer from them. Parsing is the first step.</p>
-        <p><strong>Example.</strong> A manager asks, "What is the overdraft limit in the Al Noor facility letter?" The assistant answers "AED 5,000,000", with a citation. The real limit is AED 750,000. The tool read the table down its columns, so the pairing of name and number was lost before the model saw anything.</p>
+        <p>RAG (retrieval-augmented generation) means finding relevant passages in your documents, then letting a language model answer from them. Parsing is its first step.</p>
+        <p>We follow one Al Noor facility letter through six steps. A manager asks, <b>"What is the overdraft limit?"</b> The real limit is AED 750,000, but the assistant answers "AED 5,000,000", with a citation. We find out why, and how to stop it.</p>
+      </div>
+    </section>
+
+    <section class="part" id="step1">
+      <div class="part-head"><span class="num">Step 1</span><h2>What kind of page is it?</h2></div>
+      <div class="prose">
+        <p>A PDF is a drawing, not a text file: it records where to paint each letter, with no sentences, tables or reading order. First ask what each page contains.</p>
+        <ul>
+          <li><b>Born-digital:</b> exported from Word or a banking system. It already contains text, so the job is rebuilding structure.</li>
+          <li><b>Scanned:</b> only pixels. OCR (optical character recognition, software that reads letters from an image) comes first, and it can misread characters.</li>
+          <li><b>Hybrid:</b> an old scan with a hidden OCR text layer of unknown quality, confidently wrong with nothing flagging it.</li>
+        </ul>
+        <p>Count extractable characters per page: zero means a scan, non-words mean a bad hidden layer. Send each page to the right tool. Our letter is born-digital, so the text exists. <b>The problem:</b> text is not structure.</p>
+      </div>
+    </section>
+
+    <section class="part" id="step2">
+      <div class="part-head"><span class="num">Step 2</span><h2>Rebuild the structure, above all tables</h2></div>
+      <div class="prose">
+        <p>The limits sit in a table, and a naive extractor read it down its columns, losing the pairing of name and number before the model saw anything.</p>
       </div>
       <figure class="figure">
         <div class="fig-head"><span class="fig-title">A table read the wrong way</span></div>
@@ -83,74 +105,51 @@
         </svg>
       </figure>
       <div class="prose">
-        <p><strong>A PDF is a drawing, not a text file.</strong> It records where to paint each letter. It has no sentences, tables or reading order.</p>
-        <h3 class="sub" id="differs">How it differs from other steps</h3>
-        <ul>
-          <li><strong>Embeddings and rerankers</strong> improve how passages are found, not how text was extracted.</li>
-          <li><strong>A bigger model</strong> reads better, but only what it is given.</li>
-          
-        </ul>
-      </div>
-    </section>
-
-    <section class="part" id="parse">
-      <div class="part-head"><span class="num">Part 2</span><h2>How parsing a messy document works</h2></div>
-      <div class="prose">
-        <p>Start by asking what kind of page it is.</p>
-        <ul>
-          <li><strong>Born-digital:</strong> exported from Word or a banking system. It already contains text, so the job is rebuilding structure.</li>
-          <li><strong>Scanned:</strong> only pixels. OCR (optical character recognition, software that reads letters from an image) comes first, and it can misread characters.</li>
-          <li><strong>Hybrid:</strong> an old scan with a hidden OCR text layer of unknown quality. It can be confidently wrong with nothing flagging it.</li>
-        </ul>
-        <p>Count the extractable characters on each page: zero means a scan, and non-words mean a bad hidden layer. Send each page to the right tool.</p>
-        <p>A modern parser works in steps. The step that failed tells you where to look.</p>
+        <p>A modern parser works in stages; the one that failed tells you where to look:</p>
         <ol>
-          <li><strong>Find the layout.</strong> Label regions: paragraph, table, header, stamp.</li>
-          <li><strong>Put regions in reading order.</strong> Columns and footnotes break "top to bottom".</li>
-          <li><strong>Read each region.</strong> Extract or OCR the text; send tables to a table model.</li>
-          <li><strong>Write it out</strong> as Markdown or JSON, with page numbers.</li>
-          <li><strong>Clean up.</strong> Remove repeated headers and footers, such as "Strictly confidential" on every page, which make all chunks look alike to search.</li>
+          <li><b>Find the layout.</b> Label regions: paragraph, table, header, stamp.</li>
+          <li><b>Put regions in reading order.</b> Columns and footnotes break "top to bottom".</li>
+          <li><b>Read each region.</b> Extract or OCR the text; send tables to a table model.</li>
+          <li><b>Write it out</b> as Markdown or JSON, with page numbers.</li>
+          <li><b>Clean up.</b> Remove repeated headers such as "Strictly confidential", which make chunks look alike to search.</li>
         </ol>
-      </div>
-      <div class="prose">
-        <h3 class="sub" id="trouble">Where it goes wrong</h3>
-        <ul>
-          <li><strong>Tables.</strong> Rows and columns get interleaved, headers are lost, or "AED thousands" in the title is left behind so every number is off by 1,000. Fix: write each row with its headers, such as "Facility: Overdraft; Limit (AED): 750,000".</li>
-          <li><strong>Stamps and signatures.</strong> A stamp mixes its letters into the paragraph. A signature is not text, but its presence is often the fact you need, so store it as metadata.</li>
-          <li><strong>Arabic and English together.</strong> Right-to-left text can come out reversed, and Arabic-Indic digits (٧٥٠) can mix with Western ones (750), so a search for "750,000" misses the amount. Normalise text for search, and keep the original for display.</li>
-          <li><strong>Small OCR errors add up.</strong> At a 1% character error rate, a 24-character account number is fully correct only about 79% of the time.</li>
-        </ul>
-      </div>
-      <div class="prose">
-        <h3 class="sub" id="which">Which parser to use</h3>
-      </div>
-      <div class="table-wrap"><table class="data">
-        <tr><th>Approach</th><th>Strong at</th><th>Weak at</th></tr>
-        <tr><td><b>Text-layer extraction</b></td><td>Fast, cheap, exact on born-digital files</td><td>Scans, tables, some Arabic</td></tr>
-        <tr><td><b>Layout-aware pipeline</b></td><td>Structure, bounding boxes for citations, can run locally</td><td>Several models to maintain; early errors cascade</td></tr>
-        <tr><td><b>Vision-language model reads the page image</b></td><td>Odd layouts, stamps, mixed scripts</td><td>Can skip or invent content; cost per page; exact digits not guaranteed</td></tr>
-      </table></div>
-      <div class="prose" style="margin-top:18px">
-        <p>Two rules. <strong>Never trust a single reading of a high-stakes number.</strong> Extract it two ways and flag disagreements. And <strong>keep provenance</strong>: store the page number and position with every chunk, so a reviewer can check the answer against the picture.</p>
+        <p><b>The table fix:</b> write each row with its headers, such as "Facility: Overdraft; Limit (AED): 750,000". Keep units too: if "AED thousands" in the title is left behind, every number is off by 1,000.</p>
       </div>
     </section>
 
-    <section class="part" id="images">
-      <div class="part-head"><span class="num">Part 3</span><h2>Searching page images instead (ColPali)</h2></div>
+    <section class="part" id="step3">
+      <div class="part-head"><span class="num">Step 3</span><h2>The hard cases, and choosing a parser</h2></div>
       <div class="prose">
-        <div class="callout key"><span class="k">In one sentence</span>ColPali skips parsing: a model <b>looks at the page as a picture</b>, and each word of your question finds the part of the page that matches it best.</div>
-        <p>The usual route (OCR, layout, chunks, vectors) can lose a stamp on a skewed scan before you search. ColPali (Faysse et al., ICLR 2025) starts from a vision-language model, PaliGemma-3B.</p>
+                <ul>
+          <li><b>Stamps and signatures.</b> A stamp mixes its letters into the paragraph. A signature is not text, but its presence is often the fact you need: store it as metadata.</li>
+          <li><b>Arabic and English together.</b> Right-to-left text can come out reversed, and Arabic-Indic digits (٧٥٠) mix with Western ones (750), so a search for "750,000" misses the amount. Normalise for search; keep the original for display.</li>
+          <li><b>Small OCR errors add up.</b> At a 1% character error rate, a 24-character account number is right only about 79% of the time (0.99<sup>24</sup>).</li>
+        </ul>
+        <p>Three approaches:</p>
+        <ul>
+          <li><b>Text-layer extraction</b> is fast and exact on born-digital files, but fails on scans, tables and some Arabic because it reads only the text layer, not the layout.</li>
+          <li><b>A layout-aware pipeline</b> keeps structure and positions for citations. It chains several models, so early errors cascade.</li>
+          <li><b>A vision-language model reading the page image</b> copes with odd layouts, stamps and mixed scripts, but can skip or invent content and does not guarantee exact digits.</li>
+        </ul>
+        <p>Two rules. <b>Never trust one reading of a high-stakes number:</b> extract it two ways and flag disagreements. And <b>keep provenance</b>: store page number and position with every chunk, so a reviewer can check the picture.</p>
+      </div>
+    </section>
+
+    <section class="part" id="step4">
+      <div class="part-head"><span class="num">Step 4</span><h2>Skip parsing: search the page as a picture (ColPali)</h2></div>
+      <div class="prose">
+        <p>Even a good pipeline can lose a stamp on a skewed scan before you search. <b>ColPali</b> (Faysse et al., ICLR 2025) skips parsing: a vision-language model, PaliGemma-3B, <b>looks at the page as a picture</b>, and each question word finds the part of the page that matches it best.</p>
         <ol>
           <li>Cut the page image into patches.</li>
-          <li>Turn each patch into a vector (a list of 128 numbers). A page becomes about 1,000 vectors.</li>
+          <li>Turn each patch into a vector (128 numbers): about 1,000 per page.</li>
           <li>Turn each word-piece of the question into a vector too.</li>
           <li>For each question word, find the single most similar patch.</li>
-          <li>Add up those best matches. That total is the page's score (called MaxSim).</li>
+          <li>Add up those best matches: the page's score (MaxSim).</li>
         </ol>
       </div>
       <figure class="figure">
         <div class="fig-head"><span class="fig-title">Each question word finds its best patch</span></div>
-        <svg class="pic" viewBox="0 0 620 220" role="img" aria-label="A page drawn as a grid of patches. The words amount, goods and stamp each point to their single best matching patch, and the three best matches are added up into the page score">
+        <svg class="pic" viewBox="0 0 620 220" role="img" aria-label="A page drawn as a grid of patches. The words overdraft, limit and stamp each point to their single best matching patch, and the three best matches are added up into the page score">
           <g class="cell">
             <rect x="240" y="20" width="40" height="30"/><rect x="280" y="20" width="40" height="30"/><rect x="320" y="20" width="40" height="30"/><rect x="360" y="20" width="40" height="30"/>
             <rect x="240" y="50" width="40" height="30"/><rect class="hit" x="280" y="50" width="40" height="30"/><rect x="320" y="50" width="40" height="30"/><rect x="360" y="50" width="40" height="30"/>
@@ -158,8 +157,8 @@
             <rect x="240" y="110" width="40" height="30"/><rect x="280" y="110" width="40" height="30"/><rect x="320" y="110" width="40" height="30"/><rect class="hit" x="360" y="110" width="40" height="30"/>
           </g>
           <text class="big" x="240" y="164">The page, as patches</text>
-          <text class="mono" x="30" y="70">"amount"</text><path class="acc" d="M100,66H276"/>
-          <text class="mono" x="30" y="100">"goods"</text><path class="acc" d="M90,96H316"/>
+          <text class="mono" x="30" y="70">"overdraft"</text><path class="acc" d="M100,66H276"/>
+          <text class="mono" x="30" y="100">"limit"</text><path class="acc" d="M90,96H316"/>
           <text class="mono" x="30" y="130">"stamp"</text><path class="acc" d="M90,126H356"/>
           <path class="ink" d="M410,95H452M444,88l8,7l-8,7"/>
           <rect class="cardacc" x="462" y="60" width="140" height="70" rx="8"/>
@@ -169,76 +168,64 @@
         </svg>
       </figure>
       <div class="prose">
-        <h3 class="sub" id="img-differs">How it differs from normal search</h3>
-        <ul>
-          <li><strong>One vector per page</strong> is the page's average meaning. A stamp covering 3% of the page gets about 3% of the average and is easily outvoted by pages that talk at length about amounts and goods.</li>
-          <li><strong>One vector per patch</strong> (late interaction) keeps the detail. Page vectors are computed once, ahead of time, and compared with the question at the end.</li>
-        </ul>
-        <h3 class="sub" id="img-read">How to read a score and what it costs</h3>
-        <ul>
-          <li><strong>Reading a score.</strong> Each best match is at most 1, so a 12-word question scores at most 12. A score of 9.5 means the average word found a patch at about 0.8. Compare scores only for the same question. A high score does not mean the answer is right.</li>
-          <li><strong>Storage.</strong> A ColPali page is about 264 kB against about 2 kB for one vector, roughly 130 times more.</li>
-          <li><strong>Shrinking it.</strong> Average neighbouring patches, store smaller numbers, or pick a few hundred candidates cheaply and score only those. Test on your own documents.</li>
-        </ul>
-        <h3 class="sub" id="ctx">A related fix: give each chunk its context</h3>
-        <p>Text chunks lose their owner. "The provision charge rose to AED 95 million" does not say which bank or which year. In contextual retrieval (Anthropic, September 2024), an LLM reads the whole document and writes one situating sentence per chunk ("From Gulf Mercantile Bank's Q2 2025 results"). You store the sentence with the chunk. Anthropic reported about 49% fewer failed retrievals, about 67% with a reranker (their own benchmarks; verify before quoting). Check a sample, because a wrong sentence becomes a wrong fact in the index.</p>
+        <p><b>Why this finds small things.</b> One vector per page is its average meaning, so a stamp covering 3% of the page gets about 3% of the average and is outvoted by pages that talk at length about amounts. One vector per patch (late interaction) keeps the detail.</p>
+        <p><b>Reading a score.</b> Each best match is at most 1, so a 12-word question scores at most 12. Compare scores only for the same question.</p>
+        <p><b>The cost.</b> A page is about 264 kB against about 2 kB for one vector, roughly 130 times more, because it keeps about 1,000 vectors. To shrink it, average neighbouring patches, store smaller numbers, or score only a few hundred cheaply chosen candidates.</p>
       </div>
-          </section>
+    </section>
 
-    <section class="part" id="diagnose">
-      <div class="part-head"><span class="num">Part 4</span><h2>Which step broke? Diagnosing RAG failures</h2></div>
+    <section class="part" id="step5">
+      <div class="part-head"><span class="num">Step 5</span><h2>Give each chunk its context</h2></div>
       <div class="prose">
-        <div class="callout key"><span class="k">In one sentence</span>A RAG system is a chain, so <b>find the first broken step</b>, because everything after it is just a consequence.</div>
+        <p>Text chunks lose their owner. The chunk "Overdraft: 750,000" does not say whose facility it is, so it looks like thousands of others. In <b>contextual retrieval</b> (Anthropic, September 2024), an LLM reads the whole document and writes one situating sentence per chunk ("From the Al Noor facility letter, limits table"), stored with it.</p>
+        <p>Anthropic reported about 49% fewer failed retrievals, about 67% with a reranker (their own benchmarks; verify before quoting). Check a sample: a wrong sentence becomes a wrong fact in the index.</p>
       </div>
-      <figure class="figure">
-        <div class="fig-head"><span class="fig-title">The chain, and the question to ask at each step</span></div>
-        <svg class="pic" viewBox="0 0 620 170" role="img" aria-label="Five steps in a row: parsed text, retrieved, ranked high, in the context, answer right. Each has a question underneath and a failure name">
-          <rect class="card" x="8" y="20" width="108" height="50" rx="8"/><text class="lab" x="20" y="40">1 Parsed text</text><text class="lab" x="20" y="58">has the answer?</text>
-          <rect class="card" x="130" y="20" width="108" height="50" rx="8"/><text class="lab" x="142" y="40">2 Retrieved</text><text class="lab" x="142" y="58">in the top k?</text>
-          <rect class="card" x="252" y="20" width="108" height="50" rx="8"/><text class="lab" x="264" y="40">3 Ranked</text><text class="lab" x="264" y="58">near the top?</text>
-          <rect class="card" x="374" y="20" width="108" height="50" rx="8"/><text class="lab" x="386" y="40">4 Model</text><text class="lab" x="386" y="58">used it well?</text>
-          <rect class="card" x="496" y="20" width="116" height="50" rx="8"/><text class="lab" x="508" y="40">5 Test</text><text class="lab" x="508" y="58">answer correct?</text>
-          <path class="ink" d="M116,45H130M238,45H252M360,45H374M482,45H496"/>
-          <text class="bad-t" x="20" y="108">parsing fail</text>
-          <text class="bad-t" x="142" y="108">retrieval fail</text>
-          <text class="bad-t" x="264" y="108">ranking fail</text>
-          <text class="bad-t" x="386" y="108">generation fail</text>
-          <text class="bad-t" x="508" y="108">bad test</text>
-          <text class="lab" x="20" y="150">Stop at the first "no". A better prompt cannot rescue a wrong chunk.</text>
-        </svg>
-      </figure>
+    </section>
+
+    <section class="part" id="step6">
+      <div class="part-head"><span class="num">Step 6</span><h2>When it still fails: find the first broken step</h2></div>
       <div class="prose">
-        <p>You need a test set of real questions where you know the right passage and the right answer. For each failure, go in order.</p>
+        <p>A RAG system is a chain, so everything after the first broken step is a consequence, and a better prompt cannot rescue a wrong chunk. With a test set of real questions and known right passages and answers, take each failure in order:</p>
         <ol>
-          <li><strong>Is the answer in the parsed text?</strong> If not, parsing failed: page skipped, table scrambled, OCR misread.</li>
-          <li><strong>Was the right passage retrieved?</strong> In the corpus but not in the top k: different wording (query rewriting helps), a badly cut chunk, or an exact term that needs keyword search.</li>
-          <li><strong>Was it buried?</strong> In the top 20 but not the top 5 is a ranking failure.</li>
-          <li><strong>In the context, yet the answer is wrong?</strong> Generation failure: the model ignored it, merged it with a look-alike, or answered from memory.</li>
-          <li><strong>Was the "right" answer actually right?</strong> The gold answer or grader may be wrong; check by hand.</li>
+          <li><b>Is the answer in the parsed text?</b> If not, parsing failed: page skipped, table scrambled or OCR misread.</li>
+          <li><b>Was the right passage retrieved?</b> Not in the top k means different wording, a badly cut chunk, or an exact term that needs keyword search.</li>
+          <li><b>Was it buried?</b> In the top 20 but not the top 5 is a ranking failure.</li>
+          <li><b>In the context, yet the answer is wrong?</b> Generation failure: the model ignored it, merged it with a look-alike or answered from memory.</li>
+          <li><b>Was the "right" answer right?</b> The gold answer or grader may be wrong; check by hand.</li>
         </ol>
-        <h3 class="sub" id="split">How to read the two halves</h3>
-        <p>Measure two things separately: how often the right passage reached the model (the hit rate), and how often the answer is right when it did.</p>
+        <p>Measure the <b>hit rate</b> (how often the right passage reached the model) and, separately, how often the answer is right when it did.</p>
         <div class="read-ex">
           <div><b>Hit rate 60%, correct when found 95%</b><br>The model is fine. Fix parsing and retrieval.</div>
           <div><b>Hit rate 95%, correct when found 60%</b><br>Retrieval is fine. Fix the prompt, the context or the model.</div>
-          <div><b>Both near 80%</b><br>Improve whichever is cheaper to move.</div>
         </div>
-        <p style="margin-top:16px"><strong>In banking,</strong> a wrong number from a facility letter or trade document is a different fact, not slightly worse text, so high-stakes figures need a second reading and a link back to the source page.</p>
+      </div>
+    </section>
+
+    <section class="part" id="read">
+      <div class="part-head"><span class="num">Recap</span><h2>The whole chain in five lines</h2></div>
+      <ol class="chain">
+        <li>Find out whether each page has text, pixels or a doubtful hidden layer.</li>
+        <li>Rebuild structure; keep every table row with its headers and units.</li>
+        <li>Cross-check high-stakes numbers; keep page and position for every chunk.</li>
+        <li>For stamps and skewed scans, search page patches (ColPali); add context to chunks.</li>
+        <li>When the answer is wrong, find the first broken step.</li>
+      </ol>
+      <div class="prose" style="margin-top:20px">
+        <p><b>In banking,</b> a wrong number in a facility letter is a different fact, not slightly worse text, so high-stakes figures need a second reading and a link to the source page.</p>
       </div>
     </section>
 
     <section class="part" id="check">
-      <div class="part-head"><span class="num">Part 5</span><h2>Common mistakes and quick check</h2></div>
+      <div class="part-head"><span class="num">Check</span><h2>Common mistakes and quick check</h2></div>
       <ul class="fails">
-        <li><div class="t">Tuning the model when parsing is broken</div><p>Always check whether the answer is in the parsed text before touching prompts or embeddings.</p></li>
-                <li><div class="t">Dropping table headers and units</div><p>"12,430" means nothing without its column name and "AED thousands". Keep them with every row.</p></li>
-        <li><div class="t">Trusting public benchmark scores</div><p>Page-image benchmarks use mostly English and French public documents. Test on 100 to 200 of your own queries, split by language and document type.</p></li>
+        <li><div class="t">Tuning the model when parsing is broken</div><p>Embeddings and a bigger model change how text is found and read, not how it was extracted. First check the parsed text.</p></li>
+        <li><div class="t">Dropping table headers and units</div><p>"12,430" means nothing without its column name and "AED thousands". Keep them with every row.</p></li>
+        <li><div class="t">Trusting public benchmark scores</div><p>Page-image benchmarks use mostly English and French public documents. Test on 100 to 200 of your own queries, by language and document type.</p></li>
       </ul>
       <div class="qa">
-        <details class="reveal"><summary>1. Why can a better embedding model not fix a scrambled table?</summary><div class="ans"><p>The pairing of name and number is already gone from the text. Embeddings can only work with what parsing gives them.</p></div></details>
-                <details class="reveal"><summary>2. Why can ColPali find a small stamp that one-vector search misses?</summary><div class="ans"><p>Each question word takes its own best patch, so nothing is averaged away. A single page vector gives a small stamp only a small share.</p></div></details>
-        <details class="reveal"><summary>3. The right passage is retrieved, but the answer is wrong. Which step failed?</summary><div class="ans"><p>Generation, unless the gold answer or grader is wrong. Check that by hand first.</p></div></details>
-        <details class="reveal"><summary>4. What does contextual retrieval add to each chunk?</summary><div class="ans"><p>A short LLM-written sentence saying where the chunk comes from, stored with it so search can tell look-alike chunks apart.</p></div></details>
+        <details class="reveal"><summary>1. Why can a better embedding model not fix the scrambled table?</summary><div class="ans"><p>The pairing of "Overdraft" and 750,000 is already gone from the text. Embeddings can only work with what parsing gives them.</p></div></details>
+        <details class="reveal"><summary>2. Why can ColPali find a small stamp that one-vector search misses?</summary><div class="ans"><p>Each question word takes its own best patch, so nothing is averaged away. A single page vector gives a small stamp only a small share.</p></div></details>
+                <details class="reveal"><summary>3. A 12-word question scores 9.5 on a page. What does that tell you?</summary><div class="ans"><p>The average word found a patch at about 0.8 (9.5 ÷ 12). It is only a rank for this question, not proof the answer is right.</p></div></details>
       </div>
     </section>
 
