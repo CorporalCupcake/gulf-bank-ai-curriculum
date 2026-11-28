@@ -41,7 +41,7 @@
     <header class="lesson-head">
       <div class="meta">
         <span>R5.6</span>
-        <span>About 7 minutes</span>
+        <span>About 6 minutes</span>
       </div>
       <h1>Matryoshka and Multi-Vector Embeddings</h1>
     </header>
@@ -50,23 +50,34 @@
       <div class="part-head"><span class="num">The idea</span><h2>Smaller lists, or more of them</h2></div>
       <div class="prose">
         <div class="callout key"><span class="k">In one sentence</span>An <b>embedding</b> is a list of numbers that stands for a piece of text so that similar texts get similar lists. <b>Matryoshka</b> embeddings can be cut short without breaking, and <b>multi-vector</b> embeddings use one list per word or patch instead of one per document.</div>
-        <p>We build both in five steps with one example: a search over 50 million bank document chunks, such as policies, contracts and scanned forms.</p>
+        <ul>
+          <li><b>Our example:</b> a search over 50 million bank document chunks, such as policies, contracts and scanned forms.</li>
+        </ul>
       </div>
     </section>
 
     <section class="part" id="step1">
       <div class="part-head"><span class="num">Step 1</span><h2>Start simple: one list per chunk</h2></div>
       <div class="prose">
-        <p>Embed every chunk, embed the question, and return the closest chunks. At 1,024 numbers of 4 bytes each, 50 million chunks need <b>about 205 GB</b> of fast memory.</p>
-        <p>Two things hurt at scale: this <b>size</b>, and <b>lost detail</b>, because one list per page is an average, so a question about one stamp or amount is diluted. Steps 2 to 3 fix size; Steps 4 to 5 fix detail.</p>
+        <p class="lead">Embed every chunk and the question, then return the closest chunks. Two things hurt at scale.</p>
+        <ul>
+          <li><b>Size:</b> at 1,024 numbers of 4 bytes each, 50 million chunks need <b>about 205 GB</b> of fast memory.</li>
+          <li><b>Lost detail:</b> one list per page is an average, so a question about one stamp or amount is diluted.</li>
+          <li><b>Fixes:</b> Steps 2 to 3 fix size. Steps 4 to 5 fix detail.</li>
+        </ul>
       </div>
     </section>
 
     <section class="part" id="step2">
       <div class="part-head"><span class="num">Step 2</span><h2>The fix for size: make the list cuttable. That is Matryoshka</h2></div>
       <div class="prose">
-        <p>The obvious shortcut is to keep only the first 256 numbers. With an ordinary embedding this fails: its information is smeared across all the numbers, so a prefix is an arbitrary slice.</p>
-        <p>A <b>Matryoshka</b> embedding (after Russian nesting dolls) is trained so that coarse facts land first. Matryoshka Representation Learning (Kusupati et al., 2022) changes only the training loss: score each nested prefix (64, 256, 1,024) as if it were the whole embedding, and train on the total. The 64-number prefix must work alone, so it learns the broad facts.</p>
+        <p class="lead">Train the embedding so that the first numbers carry the big picture. That is Matryoshka.</p>
+        <p><b>Why:</b> keeping only the first 256 numbers fails with an ordinary embedding. Its information is smeared across all the numbers, so a prefix is an arbitrary slice.</p>
+        <ul>
+          <li><b>Matryoshka</b> (after Russian nesting dolls): coarse facts land first.</li>
+          <li><b>How:</b> Matryoshka Representation Learning (Kusupati et al., 2022) changes only the loss. Score each nested prefix (64, 256, 1,024) as if it were the whole embedding, and train on the total.</li>
+          <li><b>Result:</b> the 64-number prefix must work alone, so it learns broad facts.</li>
+        </ul>
       </div>
       <figure class="figure">
         <div class="fig-head"><span class="fig-title">Matryoshka: the early numbers carry the big picture</span></div>
@@ -84,9 +95,10 @@
         </svg>
       </figure>
       <div class="prose">
-        <p>Cutting to 256 numbers gives 51 GB, 4 times smaller. Storing each number in 8 bits instead of 32 as well gives 12.8 GB, 16 times smaller.</p>
         <ul>
-          <li><b>Re-normalise after cutting.</b> Embeddings have length 1. Cut the vector (0.6, 0.8) to its first number and you get 0.6. Divide by that length to get 1 again, or scores from different sizes will not compare.</li>
+          <li><b>Cut to 256 numbers:</b> 51 GB, 4 times smaller.</li>
+          <li><b>Also use 8 bits per number, not 32:</b> 12.8 GB, 16 times smaller.</li>
+          <li><b>Re-normalise after cutting.</b> Embeddings have length 1. Cut (0.6, 0.8) to its first number and you get 0.6. Divide by that length to get 1 again, or scores from different sizes will not compare.</li>
           <li><b>Only trained models cut well.</b> Check the model card.</li>
         </ul>
       </div>
@@ -95,16 +107,24 @@
     <section class="part" id="step3">
       <div class="part-head"><span class="num">Step 3</span><h2>Use the cut: a short pass, then a careful pass</h2></div>
       <div class="prose">
-        <p>Search all 50 million chunks with the 64-number prefix (12.8 GB), keep a shortlist, then re-score only the shortlist with the full 1,024 numbers, like skimming headlines then reading a few articles.</p>
-        <p><b>The catch:</b> a chunk that misses the shortlist is never re-scored. Keep it generous, tens to hundreds.</p>
+        <p class="lead">Search everything with the short prefix, then re-score a shortlist with the full list.</p>
+        <ol>
+          <li><b>Skim:</b> search all 50 million chunks with the 64-number prefix (12.8 GB), and keep a shortlist.</li>
+          <li><b>Read:</b> re-score only the shortlist with the full 1,024 numbers, like reading a few articles after skimming headlines.</li>
+        </ol>
+        <p><b>The catch:</b> a chunk missing the shortlist is never re-scored. Keep it generous, tens to hundreds.</p>
       </div>
     </section>
 
     <section class="part" id="step4">
       <div class="part-head"><span class="num">Step 4</span><h2>The problem: lost detail. Keep one list per piece</h2></div>
       <div class="prose">
-        <p>Cutting does not restore detail: one list still blends the whole page, so a question about "amount, stamp, date" on a scanned form is diluted.</p>
-        <p><b>Multi-vector</b> search keeps a vector for every word (or image patch), so nothing is averaged away. In ColBERT (Khattab and Zaharia, 2020), each query word finds its best-matching document piece and those best scores are added. This is <b>MaxSim</b>.</p>
+        <p class="lead">Keep one vector per word or patch, so nothing is averaged away.</p>
+        <p><b>Why:</b> cutting does not restore detail. One list still blends the whole page, so "amount, stamp, date" on a scanned form is diluted.</p>
+        <ul>
+          <li><b>Multi-vector search:</b> a vector per word (or image patch).</li>
+          <li><b>MaxSim</b> (ColBERT, Khattab and Zaharia, 2020): each query word finds its best-matching document piece, and those best scores are added.</li>
+        </ul>
       </div>
       <figure class="figure">
         <div class="fig-head"><span class="fig-title">MaxSim: every query word finds its best match</span></div>
@@ -124,16 +144,26 @@
         </svg>
       </figure>
       <div class="prose">
-        <p>"Amount" matches one corner and "stamp" another, neither diluted. A high MaxSim means the query is covered, not that the page is mainly about it. Document vectors can be precomputed, so it is faster than a cross-encoder.</p>
-        <p><b>The price is storage.</b> A thousand 128-number vectors per page is 128,000 numbers against 1,024, about 125 times more.</p>
+        <ul>
+          <li><b>Example:</b> "amount" matches one corner and "stamp" another, neither diluted.</li>
+          <li><b>Reading it:</b> high MaxSim means the query is covered, not that the page is mainly about it.</li>
+          <li><b>Speed:</b> document vectors are precomputed, so it beats a cross-encoder.</li>
+          <li><b>The price is storage:</b> a thousand 128-number vectors per page is 128,000 numbers against 1,024, about 125 times more.</li>
+        </ul>
       </div>
     </section>
 
     <section class="part" id="step5">
       <div class="part-head"><span class="num">Step 5</span><h2>Put them together, and add pictures</h2></div>
       <div class="prose">
-        <p>Combine Steps 3 and 4: a cheap prefix pass shortlists a few hundred pages, then MaxSim re-scores only those, so the heavy comparison runs on hundreds of pages, not millions.</p>
-        <p><b>Pictures too.</b> CLIP (Radford et al., 2021) puts text and images in one space. ColPali (Faysse et al., 2024) applies MaxSim to page images, about a thousand patches per page, with no text extraction or chunking, and beat pipelines built on those steps on a benchmark of visually rich documents. Text-to-text and text-to-image scores sit in different ranges (the "modality gap"), so rank within each type.</p>
+        <p class="lead">Combine Steps 3 and 4: a cheap prefix pass, then MaxSim on the shortlist.</p>
+        <p><b>Why:</b> the heavy comparison runs on a few hundred pages, not millions.</p>
+        <p><b>Pictures too:</b></p>
+        <ul>
+          <li><b>CLIP</b> (Radford et al., 2021) puts text and images in one space.</li>
+          <li><b>ColPali</b> (Faysse et al., 2024) applies MaxSim to page images, about a thousand patches per page, with no text extraction or chunking. It beat pipelines built on those steps on a benchmark of visually rich documents.</li>
+          <li><b>Modality gap:</b> text-to-text and text-to-image scores sit in different ranges, so rank within each.</li>
+        </ul>
       </div>
     </section>
 
@@ -148,27 +178,28 @@
       <div class="prose" style="margin-top:20px">
         <h3 class="sub" id="when">When to use it</h3>
         <ul>
-          <li><b>Matryoshka</b> when memory and speed matter. Test it: if quality at 256 is close to 1,024 the cut was nearly free; a big gap means the model was not trained for it. Avoid cutting hard for near-identical documents, such as forty versions of one loan template: they differ only in fine detail.</li>
+          <li><b>Matryoshka</b> when memory and speed matter. Test it: if quality at 256 is close to 1,024 the cut was nearly free; a big gap means the model was not trained for it.</li>
+          <li><b>Avoid cutting hard</b> for near-identical documents, such as forty versions of one loan template, which differ only in fine detail.</li>
           <li><b>Multi-vector</b> for questions about specific details, or scans, as a re-scoring step given its storage (Step 4).</li>
           <li><b>Keyword search</b> for exact codes and names, often combined with the above. Dense vectors match paraphrases ("cancel my card", "terminate a plastic") but not exact words.</li>
           <li><b>One full vector</b> is enough for small collections and simple questions.</li>
         </ul>
-        <p><b>In banking,</b> cutting makes searching tens of millions of policy chunks affordable, and MaxSim finds the one clause, amount or stamp in long scanned trade documents.</p>
+        <h3 class="sub" id="bank">In a bank</h3>
+        <ul>
+          <li><b>Cutting</b> makes searching tens of millions of policy chunks affordable.</li>
+          <li><b>MaxSim</b> finds the one clause, amount or stamp in long scanned trade documents.</li>
+        </ul>
       </div>
     </section>
 
     <section class="part" id="check">
-      <div class="part-head"><span class="num">Check</span><h2>Common mistakes and quick check</h2></div>
+      <div class="part-head"><span class="num">Mistakes</span><h2>Common mistakes</h2></div>
       <ul class="fails">
         <li><div class="t">Chopping a model that was not trained for it</div><p>Its information is spread over all the numbers (Step 2), so a prefix is an arbitrary slice.</p></li>
         <li><div class="t">Forgetting to re-normalise</div><p>Different cuts are shorter than 1 by different amounts, so their scores cannot be compared.</p></li>
         <li><div class="t">A tiny shortlist</div><p>A chunk that misses the shortlist is never re-scored (Step 3), so a miss is permanent.</p></li>
         <li><div class="t">Ignoring multi-vector storage</div><p>Per-piece vectors cost about 125 times as much storage (Step 4), so plan for it and re-score a shortlist rather than scan everything.</p></li>
       </ul>
-      <div class="qa">
-        <details class="reveal"><summary>1. Going from 1,024 4-byte numbers to 256 8-bit numbers shrinks storage by how much?</summary><div class="ans"><p>Sixteen times: 4 times from fewer numbers and 4 times from smaller numbers (205 GB becomes 12.8 GB).</p></div></details>
-        <details class="reveal"><summary>2. Another document's best matches are 0.95, 0.30 and 0.25. Does it beat the 2.4 in Step 4?</summary><div class="ans"><p>No: 0.95 + 0.30 + 0.25 = 1.5. It matches one word very well but misses the others.</p></div></details>
-      </div>
     </section>
 
     <div class="lesson-foot">

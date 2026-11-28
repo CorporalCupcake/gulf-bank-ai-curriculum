@@ -47,7 +47,7 @@
     <header class="lesson-head">
       <div class="meta">
         <span>P1.2</span>
-        <span>About 8 minutes</span>
+        <span>About 7 minutes</span>
       </div>
       <h1>Feature Stores and Data Contracts</h1>
     </header>
@@ -56,14 +56,23 @@
       <div class="part-head"><span class="num">The idea</span><h2>Define each input once, serve it twice</h2></div>
       <div class="prose">
         <div class="callout key"><span class="k">In one sentence</span>A <b>feature store</b> defines each model input once and keeps it in two places (full history for training, latest value for live scoring), and a <b>data contract</b> is the written promise from the team that supplies the raw data.</div>
-        <p>A <i>feature</i> is one input to a model. Our example is a card-fraud model whose top feature is <b>"transactions on this card in the last 24 hours"</b>. Each step fixes a failure the previous one leaves.</p>
+        <ul>
+          <li><b>Feature:</b> one input to a model.</li>
+          <li><b>Our example:</b> a card-fraud model whose top feature is <b>"transactions on this card in the last 24 hours"</b>.</li>
+          <li><b>Each step</b> fixes the last one's failure.</li>
+        </ul>
       </div>
     </section>
 
     <section class="part" id="step1">
       <div class="part-head"><span class="num">Step 1</span><h2>The problem: the same feature written twice</h2></div>
       <div class="prose">
-        <p>Data scientists build the feature in the warehouse with SQL, and the model scores AUC 0.98. Live scoring must answer in under 50 milliseconds, so engineers rewrite it in Java. It looks the same, but is not.</p>
+        <p class="lead">Written twice, a feature gives two values.</p>
+        <ul>
+          <li><b>Training:</b> data scientists build it in the warehouse with SQL; the model scores AUC 0.98.</li>
+          <li><b>Live:</b> scoring must answer in under 50 milliseconds, so engineers rewrite it in Java.</li>
+          <li><b>Result:</b> it looks the same, but is not.</li>
+        </ul>
       </div>
       <div class="table-wrap"><table class="data">
         <tr><th>Where</th><th>What the code does</th><th>Value for one card at 14:00</th></tr>
@@ -71,14 +80,19 @@
         <tr><td>Live (Java)</td><td>Includes the current transaction</td><td>4</td></tr>
       </table></div>
       <div class="prose" style="margin-top:16px">
-        <p>Every value is valid, so nothing errors, but the model quietly does worse because live inputs differ from what it learned from. This is <b>training-serving skew</b>. The logic exists twice, so define it once.</p>
+        <ul>
+          <li><b>Nothing errors,</b> because every value is valid. But the model quietly does worse: live inputs differ from what it learned from.</li>
+          <li><b>Training-serving skew:</b> this gap.</li>
+        </ul>
+        <p class="next">The logic exists twice, so define it once.</p>
       </div>
     </section>
 
     <section class="part" id="step2">
       <div class="part-head"><span class="num">Step 2</span><h2>The fix: one definition, two stores</h2></div>
       <div class="prose">
-        <p>A <b>registry</b> holds one definition per feature: name, entity (customer or card), logic, owner and promised freshness. Jobs write that definition to two stores.</p>
+        <p class="lead">Keep one definition per feature, and write it to two stores.</p>
+        <p><b>Registry:</b> one definition per feature: name, entity (customer or card), logic, owner and promised freshness. Jobs write it to two stores.</p>
       </div>
       <figure class="figure">
         <div class="fig-head"><span class="fig-title">One definition, two stores</span></div>
@@ -93,14 +107,19 @@
         </svg>
       </figure>
       <div class="prose">
-        <p>Two stores, because the jobs need opposite things: training scans years of history in bulk, live scoring needs one card's latest value in milliseconds. A cache over a warehouse is still slow on a miss. Both sides now share one logic, so the 3 versus 4 gap cannot arise.</p>
+        <ul>
+          <li><b>Why two stores:</b> the jobs need opposite things. Training scans years of history in bulk. Live scoring needs one card's latest value in milliseconds.</li>
+          <li><b>Why not a cache:</b> a cache over a warehouse is slow on a miss.</li>
+          <li><b>Result:</b> one shared logic, so the 3 versus 4 gap cannot arise.</li>
+        </ul>
       </div>
     </section>
 
     <section class="part" id="step3">
       <div class="part-head"><span class="num">Step 3</span><h2>Build training rows with an as-of join</h2></div>
       <div class="prose">
-        <p>A fraud label sits at 14:00. Which value should that training row get? The one the live system would have returned then. Say snapshots of the card's count were taken at 06:00 (2), 12:00 (3) and 18:00 (9, as the fraud burst is now inside the window).</p>
+        <p class="lead">Give each training row the value the live system would have returned then.</p>
+        <p><b>Example:</b> a fraud label sits at 14:00. Snapshots of the card's count were taken at 06:00 (2), 12:00 (3) and 18:00 (9, as the fraud burst is now inside the window).</p>
       </div>
       <figure class="figure">
         <div class="fig-head"><span class="fig-title">Which snapshot does a fraud label get?</span></div>
@@ -118,26 +137,37 @@
         <ul>
           <li><b>Latest</b> picks 18:00, which already contains the burst. That is <b>leakage</b>: the model learns from the future, so AUC looks great and live results do not. <b>Nearest</b> can also pick a later snapshot.</li>
           <li><b>As-of</b> gives 3, what the online store would have said, staleness included, so the model learns from inputs it will really get. In pandas: <code>merge_asof</code>.</li>
+          <li><b>The key is availability time:</b> when a value could be used, not the time it describes.</li>
+          <li><b>Example:</b> a nightly job summarising Tuesday finishes at 02:00 Wednesday, so a Tuesday label gets Monday's totals.</li>
         </ul>
-        <p>The key is <b>availability time</b>: when a value could be used, not the time it describes. A nightly job summarising Tuesday finishes at 02:00 Wednesday, so a Tuesday label gets Monday's totals.</p>
       </div>
     </section>
 
     <section class="part" id="step4">
       <div class="part-head"><span class="num">Step 4</span><h2>Matching is not enough: freshness</h2></div>
       <div class="prose">
-        <p>A feature can match training and still be stale, like last week's newspaper. A value refreshed every Δ minutes is on average <b>half of Δ old</b> when read, up to Δ at worst, plus pipeline delay.</p>
-        <p>"Card used in three countries in an hour", refreshed every 15 minutes, is about 7 minutes old and up to 15, so a rule that must react within 5 minutes cannot rely on it. So the kind of feature follows how fast the signal moves.</p>
+        <p class="lead">A matching feature can still be stale, like last week's newspaper.</p>
+        <ul>
+          <li><b>Age rule:</b> a value refreshed every Δ minutes is on average <b>half of Δ old</b> when read, up to Δ at worst, plus pipeline delay.</li>
+          <li><b>Example:</b> "card used in three countries in an hour", refreshed every 15 minutes, is about 7 minutes old and up to 15. A rule that must react within 5 minutes cannot rely on it.</li>
+          <li><b>So</b> feature type follows how fast the signal moves.</li>
+        </ul>
       </div>
       <div class="prose">
-        <p>Batch features skew rarely. Streaming ones need training to replay the same window. On-demand ones ("this amount against the customer's usual") skew unless training runs the same code. Embeddings need versioning, because a new embedding model gives new vectors.</p>
+        <ul>
+          <li><b>Batch features</b> skew rarely.</li>
+          <li><b>Streaming ones</b> need training to replay the same window.</li>
+          <li><b>On-demand ones</b> ("this amount against the customer's usual") skew unless training runs the same code.</li>
+          <li><b>Embeddings</b> need versioning, because a new embedding model gives new vectors.</li>
+        </ul>
       </div>
     </section>
 
     <section class="part" id="step5">
       <div class="part-head"><span class="num">Step 5</span><h2>Check the data on the way in</h2></div>
       <div class="prose">
-        <p>Upstream data can be wrong, and the model does not crash, it consumes garbage. Say amounts suddenly arrive in fils instead of dirhams (100 times too big). Which cheap checks on each batch fire?</p>
+        <p class="lead">Check every batch: a model will consume garbage without crashing.</p>
+        <p><b>Example:</b> amounts suddenly arrive in fils, not dirhams (100 times too big). Which checks fire?</p>
       </div>
       <div class="table-wrap"><table class="data">
         <tr><th>Check</th><th>Requires</th><th>Fires on the fils error?</th></tr>
@@ -149,20 +179,29 @@
         <tr><td><b>Distribution</b></td><td>Shape matches a reference (population stability index under 0.2)</td><td><b>Yes</b></td></tr>
       </table></div>
       <div class="prose" style="margin-top:16px">
-        <p>Each check sees one property, and the fils values are present, unique and recent, so only range and distribution notice. Give every check an action (block the load and keep yesterday's values, warn, or quarantine rows), because a check nobody acts on is noise. But checks run after the bad data has arrived.</p>
+        <ul>
+          <li><b>Each check sees one property.</b> The fils values are present, unique and recent, so only range and distribution notice.</li>
+          <li><b>Give every check an action</b> (block the load and keep yesterday's values, warn, or quarantine rows), because a check nobody acts on is noise.</li>
+        </ul>
+        <p class="next">But checks run after the bad data has arrived.</p>
       </div>
     </section>
 
     <section class="part" id="step6">
       <div class="part-head"><span class="num">Step 6</span><h2>Agree it before it ships: the data contract</h2></div>
       <div class="prose">
-        <p>A <b>data contract</b> is a machine-readable promise the producing team publishes and your pipelines depend on, like a delivery agreement. It is agreed <i>before</i> data ships; checks act after. It covers:</p>
+        <p class="lead">A data contract is a promise agreed before data ships.</p>
+        <ul>
+          <li><b>What it is:</b> a machine-readable promise the producing team publishes and your pipelines depend on, like a delivery agreement.</li>
+          <li><b>Timing:</b> agreed <i>before</i> data ships; checks act after.</li>
+        </ul>
+        <p><b>It covers:</b></p>
         <ul>
           <li><b>Schema and meaning:</b> columns, types, units (AED or fils?), time zone, how reversals appear. This would have prevented the fils error.</li>
           <li><b>Quality and service levels:</b> maximum null share, freshness, delivery time.</li>
           <li><b>Ownership and change rules:</b> a named owner, how breaking changes are announced.</li>
         </ul>
-        <p>The contract is tested against the producer's code, so a release that renames a column fails its own tests, not your model at 3am.</p>
+        <p><b>Tested against the producer's code:</b> a release that renames a column fails its own tests, not your model at 3am.</p>
       </div>
     </section>
 
@@ -177,27 +216,28 @@
       <div class="prose" style="margin-top:20px">
         <h3 class="sub" id="when">When to use what</h3>
         <ul>
-          <li><b>A feature table</b> (one team's table plus shared code) is enough for a few batch models. A <b>feature store</b> pays off when many models share features, decisions are real time, or audit needs past scores' inputs.</li>
-          <li><b>Each tool stops one failure.</b> The store stops skew and leakage but not bad upstream data. Checks stop impossible data but not plausible shifts such as 15% drift, so add drift monitoring. A contract stops surprise changes, but only from teams that signed it.</li>
+          <li><b>A feature table</b> (one team's table plus shared code) is enough for a few batch models.</li>
+          <li><b>A feature store</b> pays off when many models share features, decisions are real time, or audit needs past scores' inputs.</li>
+          <li><b>Each tool stops one failure:</b></li>
+          <li><b>The store</b> stops skew and leakage, but not bad upstream data.</li>
+          <li><b>Checks</b> stop impossible data, but not plausible shifts such as 15% drift. Add drift monitoring.</li>
+          <li><b>A contract</b> stops surprise changes, but only from teams that signed it.</li>
         </ul>
-        <p><b>In banking,</b> a regulator may ask which inputs produced a past decision, so each feature needs an owner, a version and an availability time.</p>
+        <h3 class="sub" id="bank">In a bank</h3>
+        <ul>
+          <li><b>A regulator may ask</b> which inputs produced a past decision.</li>
+          <li><b>So each feature needs</b> an owner, a version and an availability time.</li>
+        </ul>
       </div>
     </section>
 
     <section class="part" id="check">
-      <div class="part-head"><span class="num">Check</span><h2>Common mistakes and quick check</h2></div>
+      <div class="part-head"><span class="num">Mistakes</span><h2>Common mistakes</h2></div>
       <ul class="fails">
         <li><div class="t">Two implementations of one feature</div><p>SQL and Java differ in rounding, time zones and nulls. Log served features and recompute them offline to compare.</p></li>
         <li><div class="t">Joining on the wrong time</div><p>Joining on the latest value, or on the time a value describes, leaks the future (Step 3).</p></li>
         <li><div class="t">A stale online store</div><p>A stalled stream leaves the last value looking normal for hours. Alert when a served value's age exceeds its promise.</p></li>
       </ul>
-      <div class="qa">
-        <details class="reveal"><summary>1. What is training-serving skew, and why does it raise no error?</summary><div class="ans"><p>The model sees live features that differ from its training features (3 versus 4 above). Every value is still valid, so nothing fails; the model just gets worse.</p></div></details>
-        <details class="reveal"><summary>2. A nightly job finishes Tuesday's totals at 02:00 Wednesday. A fraud label is at Tuesday 20:00. Which totals does it get?</summary><div class="ans"><p>Monday's, because the join uses availability time (Wednesday 02:00), which is what the live system had. Using the date the totals describe would leak.</p></div></details>
-        <details class="reveal"><summary>3. A feature refreshes every 20 minutes. How old is it on average when read?</summary><div class="ans"><p>About 10 minutes (half of 20), up to 20 at worst, plus pipeline delay.</p></div></details>
-        <details class="reveal"><summary>4. All checks pass, yet fraud losses rise. What else do you need?</summary><div class="ans"><p>Drift monitoring on features and scores, reconciliation against an independent source such as the general ledger, and performance monitoring once labels mature. Checks catch breaks, not plausible shifts.</p></div></details>
-        <details class="reveal"><summary>5. What goes in a data contract for a customer-income feed?</summary><div class="ans"><p>Currency and period (monthly or annual, gross or net), what null means, the income definition, freshness, accepted ranges, owner, change policy and personal-data classification.</p></div></details>
-      </div>
     </section>
     <div class="lesson-foot">
       <a href="../index.html">← Back to the curriculum</a>
