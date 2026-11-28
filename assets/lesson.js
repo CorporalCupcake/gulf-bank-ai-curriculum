@@ -91,7 +91,6 @@
 
   // ---------- Lesson chrome: reading progress, theme switch, done, previous/next ----------
   const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const TIER = { d: "Day one", n: "90 days", e: "Edge" };
 
   function buildChrome() {
     const cat = window.CATALOG, P = window.PROGRESS, T = window.THEME;
@@ -136,7 +135,7 @@
     const foot = document.querySelector(".lesson-foot");
     // The previous/next cards replace any hand-written "Next in ..." line.
     if (foot) foot.querySelectorAll("span").forEach(s => { if (/^Next in /.test(s.textContent.trim())) s.remove(); });
-    const card = (x, dir) => x ? `<a class="pn ${dir}" href="${x.file}"><span class="k">${dir === "prev" ? "← Previous" : "Next →"} · ${esc(x.label)}</span><span class="t">${esc(x.title)}</span><span class="m"><span class="pill ${x.tier}">${TIER[x.tier]}</span> ${x.minutes} min${P && P.done(x.file) ? ' · <span class="ok">✓ done</span>' : ""}</span></a>` : `<a class="pn ${dir} home" href="../index.html"><span class="k">${dir === "prev" ? "← " : ""}Curriculum${dir === "next" ? " →" : ""}</span><span class="t">${dir === "next" ? "That's every lesson built so far. Back to the full topic map." : "Back to the full topic map."}</span></a>`;
+    const card = (x, dir) => x ? `<a class="pn ${dir}" href="${x.file}"><span class="k">${dir === "prev" ? "← Previous" : "Next →"} · ${esc(x.label)}</span><span class="t">${esc(x.title)}</span><span class="m">${x.minutes} min${P && P.done(x.file) ? ' · <span class="ok">✓ done</span>' : ""}</span></a>` : `<a class="pn ${dir} home" href="../index.html"><span class="k">${dir === "prev" ? "← " : ""}Curriculum${dir === "next" ? " →" : ""}</span><span class="t">${dir === "next" ? "That's every lesson built so far. Back to the full topic map." : "Back to the full topic map."}</span></a>`;
     const nav = document.createElement("nav");
     nav.className = "lesson-nav"; nav.setAttribute("aria-label", "Lesson progress");
     nav.innerHTML = `<div class="done-row"><button type="button" class="done-btn"></button><span class="done-count"></span></div><div class="pn-row">${card(cat[i - 1], "prev")}${card(cat[i + 1], "next")}</div>`;
