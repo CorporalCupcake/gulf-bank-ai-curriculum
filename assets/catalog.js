@@ -196,6 +196,19 @@ window.CATALOG = [
   {file: "r13-spotting-and-auditing-data-science.html", module: "R5", title: "AI Agents Doing Data Science", codes: ["R5.9"], label: "R5.9", minutes: 6}
 ];
 
+// The quick curriculum: the lessons to do first, in order, in four parts.
+// Listed by file, the same key progress uses, so done ticks carry over. `optional`: skip if short on time.
+window.PATH = {
+  parts: [
+    {title: "The job and the project", files: ["pm1-what-a-project-manager-does.html", "pm1-project-life-cycle.html", "pm2-business-case.html", "pm2-stakeholders.html", "pm2-requirements-and-scope.html", "c1-turning-a-vague-request-into.html", "c1-baselines-what-happens-without-the.html"]},
+    {title: "What the AI actually is", files: ["m1-tokenisation.html", "m1-context-windows-and-the-kv.html", "m2-prompting-versus-rag-versus-fine.html", "m4-the-agent-loop-reason-act.html", "a4-hallucination-detection-and-groundedness.html", "b7-document-ai-for-trade-finance.html"]},
+    {title: "Running the project", files: ["pm3-estimating.html", "pm3-scheduling-critical-path.html", "pm3-budgets-and-cost-control.html", "pm4-risk-management.html", "pm4-change-control.html", "pm5-status-reporting.html"]},
+    {title: "AI projects in a Saudi bank", files: ["pm6-managing-ai-projects.html", "pm6-governance-in-a-bank.html", "g3-what-counts-as-a-model.html", "a12-cbuae-sama-and-sdaia-expectations.html", "a16-measuring-genai-value-honestly.html", "pm5-leading-without-authority.html", "c2-answer-first-the-executive-summary.html"]}
+  ],
+  optional: ["pm3-scheduling-critical-path.html", "a4-hallucination-detection-and-groundedness.html", "c2-answer-first-the-executive-summary.html"]
+};
+window.PATH.files = window.PATH.parts.flatMap(p => p.files);
+
 // Per-viewer progress, kept in this browser only. Every access is guarded: storage can be blocked.
 window.PROGRESS = (function () {
   const KEY = "gbac.progress.v1";

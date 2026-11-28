@@ -127,6 +127,16 @@
     const donePill = document.createElement("span");
     donePill.className = "done-pill"; donePill.textContent = "✓ Done";
     if (meta) meta.appendChild(donePill);
+    // Quick curriculum: badge the must-do lessons, and step through them in path order.
+    const PATH = window.PATH, pi = PATH ? PATH.files.indexOf(file) : -1;
+    const byFile = f => cat.find(x => x.file === f);
+    if (meta && pi >= 0) {
+      const b = document.createElement("span");
+      const opt = PATH.optional.includes(file);
+      b.className = "path-badge" + (opt ? " opt" : "");
+      b.textContent = `${opt ? "If time" : "Must do"} · ${pi + 1} of ${PATH.files.length}`;
+      meta.prepend(b);
+    }
     const railDone = document.createElement("button");
     railDone.type = "button"; railDone.className = "rail-done";
     const rail = document.querySelector(".rail");
@@ -135,10 +145,13 @@
     const foot = document.querySelector(".lesson-foot");
     // The previous/next cards replace any hand-written "Next in ..." line.
     if (foot) foot.querySelectorAll("span").forEach(s => { if (/^Next in /.test(s.textContent.trim())) s.remove(); });
-    const card = (x, dir) => x ? `<a class="pn ${dir}" href="${x.file}"><span class="k">${dir === "prev" ? "← Previous" : "Next →"} · ${esc(x.label)}</span><span class="t">${esc(x.title)}</span><span class="m">${x.minutes} min${P && P.done(x.file) ? ' · <span class="ok">✓ done</span>' : ""}</span></a>` : `<a class="pn ${dir} home" href="../index.html"><span class="k">${dir === "prev" ? "← " : ""}Curriculum${dir === "next" ? " →" : ""}</span><span class="t">${dir === "next" ? "That's every lesson built so far. Back to the full topic map." : "Back to the full topic map."}</span></a>`;
+    const inPath = pi >= 0;
+    const card = (x, dir) => x ? `<a class="pn ${dir}" href="${x.file}"><span class="k">${dir === "prev" ? "← Previous" : "Next →"}${inPath ? " in quick curriculum" : ""} · ${esc(x.label)}</span><span class="t">${esc(x.title)}</span><span class="m">${x.minutes} min${P && P.done(x.file) ? ' · <span class="ok">✓ done</span>' : ""}</span></a>` : `<a class="pn ${dir} home" href="../index.html"><span class="k">${dir === "prev" ? "← " : ""}Curriculum${dir === "next" ? " →" : ""}</span><span class="t">${dir === "next" ? (inPath ? "Quick curriculum finished. Back to the home page." : "That's every lesson built so far. Back to the full topic map.") : (inPath ? "Back to your quick curriculum." : "Back to the full topic map.")}</span></a>`;
+    const prevX = inPath ? byFile(PATH.files[pi - 1]) : cat[i - 1];
+    const nextX = inPath ? byFile(PATH.files[pi + 1]) : cat[i + 1];
     const nav = document.createElement("nav");
     nav.className = "lesson-nav"; nav.setAttribute("aria-label", "Lesson progress");
-    nav.innerHTML = `<div class="done-row"><button type="button" class="done-btn"></button><span class="done-count"></span></div><div class="pn-row">${card(cat[i - 1], "prev")}${card(cat[i + 1], "next")}</div>`;
+    nav.innerHTML = `<div class="done-row"><button type="button" class="done-btn"></button><span class="done-count"></span></div><div class="pn-row">${card(prevX, "prev")}${card(nextX, "next")}</div>`;
     if (foot) foot.before(nav); else document.querySelector("main").appendChild(nav);
     const btn = nav.querySelector(".done-btn"), count = nav.querySelector(".done-count");
 
@@ -149,7 +162,9 @@
       railDone.setAttribute("aria-pressed", String(on));
       railDone.textContent = on ? "✓ Done" : "Mark as done";
       donePill.hidden = !on;
-      count.textContent = P ? `${P.doneCount()} of ${cat.length} lessons done · lesson ${i + 1} of ${cat.length}` : "";
+      count.textContent = !P ? "" : inPath
+        ? `${PATH.files.filter(f => P.done(f)).length} of ${PATH.files.length} quick-curriculum lessons done`
+        : `${P.doneCount()} of ${cat.length} lessons done · lesson ${i + 1} of ${cat.length}`;
     };
     const toggle = () => { if (P) { P.setDone(file, !P.done(file)); paint(); } };
     btn.addEventListener("click", toggle);
