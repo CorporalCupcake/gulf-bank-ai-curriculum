@@ -50,6 +50,21 @@ Open `index.html` in a browser to see the full topic map. Topics marked **Lesson
 - **F11.3 · F11.4**: Time in pandas and Pipelines in scikit-learn: Never Let the Future Leak (`lessons/f11-time-and-dates-in-pandas.html`)
 - **F11.5 · F11.6**: From DataFrame to Honest Chart, and From Notebook to Code You Can Rerun (`lessons/f11-plotting-with-matplotlib-and-seaborn.html`)
 
+### Forecasting and optimisation
+
+- **FO1.1**: Forecasting Basics: Baselines, Trend and Seasonality (`lessons/fo1-forecasting-baselines-seasonality.html`)
+- **FO1.2**: Exponential Smoothing and ARIMA (`lessons/fo1-exponential-smoothing-arima.html`)
+- **FO1.3**: Forecasting with Machine Learning: Lags, Calendars and Holidays (`lessons/fo1-ml-forecasting.html`)
+- **FO1.4**: Many Series at Once: Hierarchies and Reconciliation (`lessons/fo1-hierarchical-forecasting.html`)
+- **FO1.5**: Forecast Ranges, Scenarios and Backtesting (`lessons/fo1-intervals-scenarios-backtesting.html`)
+- **FO1.6**: Forecasting in Practice: Demand, Cash and Call Volumes (`lessons/fo1-forecasting-in-practice.html`)
+- **FO2.1**: What Optimisation Is: Goals, Decisions and Constraints (`lessons/fo2-what-optimisation-is.html`)
+- **FO2.2**: Linear Programming: Getting the Most From Limited Resources (`lessons/fo2-linear-programming.html`)
+- **FO2.3**: Integer Programming: Yes-or-No Decisions, Scheduling and Rostering (`lessons/fo2-integer-programming-scheduling.html`)
+- **FO2.4**: Queues and Staffing: How Many People Do You Need? (`lessons/fo2-queues-and-staffing.html`)
+- **FO2.5**: Simulation and Monte Carlo: Planning When the Future Is Uncertain (`lessons/fo2-simulation-monte-carlo.html`)
+- **FO2.6**: From Prediction to Decision: Optimising Under Uncertainty (`lessons/fo2-prediction-to-decision.html`)
+
 ### Modern AI
 
 - **M1.1 · M1.2**: Tokens and the Transformer: How an LLM Reads, Thinks and Writes (`lessons/m1-tokenisation.html`)
@@ -108,6 +123,17 @@ Open `index.html` in a browser to see the full topic map. Topics marked **Lesson
 - **G3.1 · G3.2**: What Counts as a Model: The Inventory and the Governed Lifecycle (`lessons/g3-what-counts-as-a-model.html`)
 - **G3.3 · G3.4**: Independent Validation: How a Model Earns Its Approval, and the Documents That Get It There (`lessons/g3-independent-validation.html`)
 - **G3.5 · G3.6**: Keeping Approval: Ongoing Monitoring, Periodic Review and Vendor Models (`lessons/g3-ongoing-monitoring-and-periodic-review.html`)
+
+### Governance, validation and monitoring in practice (module P7)
+
+- **P7.1**: The AI Governance Operating Model: Policy, Committees and Three Lines of Defence (`lessons/p7-governance-operating-model.html`)
+- **P7.2**: Model Inventory and Risk Tiering (`lessons/p7-inventory-and-risk-tiering.html`)
+- **P7.3**: Model Documentation: What a Validator Needs to See (`lessons/p7-model-documentation.html`)
+- **P7.4**: How a Validator Tests a Model: Soundness, Backtesting, Sensitivity and Challengers (`lessons/p7-validation-testing-techniques.html`)
+- **P7.5**: Testing GenAI and Agents for Approval: Test Plans, Red Teaming and Acceptance Criteria (`lessons/p7-testing-genai-for-approval.html`)
+- **P7.6**: Designing Model Monitoring: Metrics, Thresholds and Dashboards (`lessons/p7-designing-monitoring.html`)
+- **P7.7**: Model Incidents, Rollback and Retirement (`lessons/p7-incidents-rollback-retirement.html`)
+- **P7.8**: Audit-Ready Evidence: Passing Internal Audit and Regulator Reviews (`lessons/p7-audit-ready-evidence.html`)
 
 ### Consulting and communication
 
