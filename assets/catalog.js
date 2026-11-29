@@ -219,7 +219,18 @@ window.PROGRESS = (function () {
     setDone(file, on) { const s = read(); s.done = s.done || {}; if (on) s.done[file] = Date.now(); else delete s.done[file]; write(s); },
     doneCount() { const d = read().done || {}; return window.CATALOG.filter(x => d[x.file]).length; },
     last() { return read().last || null; },
-    visit(file) { const s = read(); s.last = file; write(s); }
+    visit(file) { const s = read(); s.last = file; write(s); },
+    // Move ticks between copies of the site (each web address keeps its own). Export is the
+    // list of done lesson files; import only adds ticks for lessons this site has, never removes.
+    exportText() { return JSON.stringify({ gbacProgress: 1, done: Object.keys(read().done || {}) }); },
+    importText(text) {
+      let files;
+      try { const o = JSON.parse(text); files = Array.isArray(o.done) ? o.done : Object.keys(o.done || {}); } catch (e) { return -1; }
+      const known = new Set(window.CATALOG.map(x => x.file));
+      const s = read(); s.done = s.done || {}; let added = 0;
+      files.forEach(f => { if (typeof f === "string" && known.has(f) && !s.done[f]) { s.done[f] = Date.now(); added++; } });
+      write(s); return added;
+    }
   };
 })();
 
